@@ -1,3 +1,4 @@
+
 #!/usr/bin/env bash
 #
 # Android arm64-v8a build (Termux host-clang or standard Linux NDK toolchain).
@@ -26,6 +27,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 NDK="${ANDROID_NDK:-${ANDROID_NDK_HOME:-$HOME/android-ndk-r28c}}"
+
 if [[ ! -f "$NDK/source.properties" ]]; then
     echo "error: Android NDK not found at '$NDK'" >&2
     echo "Set ANDROID_NDK or ANDROID_NDK_HOME to the NDK directory." >&2
@@ -66,19 +68,20 @@ if command -v patchelf >/dev/null 2>&1; then
         patchelf --set-rpath '$ORIGIN' "$BUILD_DIR/libcstatic.so"
 fi
 
-# Strip debug metadata so the deployed .so stays small. This only removes
-# .debug_*, .symtab and .strtab; code, data, .dynsym and exported symbols are
-# untouched. An unstripped copy is kept for crash/symbol analysis.
+# Keep an unstripped copy for crash/symbol analysis.
+# Always use llvm-strip from the Android NDK, never the Linux host strip.
 if [[ -f "$BUILD_DIR/libcstatic.so" ]]; then
-    STRIP_BIN="$(command -v llvm-strip || command -v strip || true)"
-    if [[ -n "$STRIP_BIN" ]]; then
-        cp -f "$BUILD_DIR/libcstatic.so" "$BUILD_DIR/libcstatic.unstripped.so"
+    cp -f "$BUILD_DIR/libcstatic.so" "$BUILD_DIR/libcstatic.unstripped.so"
+
+    STRIP_BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
+
+    if [[ -x "$STRIP_BIN" ]]; then
         before="$(stat -c %s "$BUILD_DIR/libcstatic.so")"
         "$STRIP_BIN" --strip-unneeded "$BUILD_DIR/libcstatic.so"
         after="$(stat -c %s "$BUILD_DIR/libcstatic.so")"
         printf '==> stripped: %s -> %s bytes\n' "$before" "$after"
     else
-        echo "warning: llvm-strip/strip not found; library left unstripped" >&2
+        echo "warning: Android NDK llvm-strip not found; library left unstripped" >&2
     fi
 fi
 
