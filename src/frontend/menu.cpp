@@ -315,7 +315,7 @@ void create_unixmod_logo_texture() {
                  kUnixModLogoRgba);
     glBindTexture(GL_TEXTURE_2D, 0);
     app::platform::log_info("droneview",
-                            "Themaphack logo texture created: %dx%d",
+                            "logo texture created: %dx%d",
                             kUnixModLogoWidth, kUnixModLogoHeight);
 }
 
@@ -873,8 +873,7 @@ void draw_esp_menu() {
                   g_esp_menu_index == count, MenuIndicator::None, false,
                   &g_esp_menu_index, activate_esp_menu_item);
 
-    ImGui::Separator();
-    ImGui::TextColored(dim, "j/k move  1-9 jump  0 back  q minimize");
+
 }
 
 void draw_main_menu() {
