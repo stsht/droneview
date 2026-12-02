@@ -1045,12 +1045,6 @@ void draw_menu() {
             clear_console_input_rect();
             process_main_menu_events();
             draw_main_menu();
-        } else if (g_control_menu_active.load(std::memory_order_relaxed)) {
-            clear_console_input_rect();
-            clear_console_input_rect();
-            process_control_menu_events();
-            ImGui::Separator();
-            draw_control_menu();
         } else if (g_esp_menu_active.load(std::memory_order_relaxed)) {
             clear_console_input_rect();
             if (g_console) {
