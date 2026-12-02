@@ -560,7 +560,7 @@ void process_control_menu_events() {
         std::lock_guard<std::mutex> lock(g_menu_mutex);
         events.swap(g_menu_events);
     }
-    constexpr int kItemCount = 6;
+    constexpr int kItemCount = 3;
     for (const MenuEvent& event : events) {
         if (!g_control_menu_active.load(std::memory_order_relaxed)) {
             break;
@@ -1047,17 +1047,7 @@ void draw_menu() {
             draw_main_menu();
         } else if (g_control_menu_active.load(std::memory_order_relaxed)) {
             clear_console_input_rect();
-            if (g_console) {
-                const bool focus = consume_console_focus_request();
-                const bool blur = consume_console_blur_request();
-                if (focus) {
-                    g_console->RequestInputFocus();
-                } else if (blur) {
-                    g_console->DeactivateInput();
-                }
-                g_console->DrawInputBar();
-                record_console_input_rect();
-            }
+            clear_console_input_rect();
             process_control_menu_events();
             ImGui::Separator();
             draw_control_menu();
