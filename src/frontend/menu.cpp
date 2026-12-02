@@ -38,10 +38,10 @@ struct TouchEvent {
 
 std::atomic<bool> g_initialized{false};
 bool g_enabled = false;
-constexpr int kFovPresetCount = 3;
+constexpr int kFovPresetCount = 1;
 constexpr int kNoFovPreset = -1;
 int g_fov_index = kNoFovPreset;
-constexpr float kFovPresets[kFovPresetCount] = {40.0f, 60.0f, 80.0f};
+constexpr float kFovPresets[kFovPresetCount] = {63.0f};
 float g_ui_scale = 1.4f;
 float g_font_scale = 1.0f;
 constexpr float kFontPixelSize = 18.0f;
@@ -56,7 +56,7 @@ constexpr float kIconDisplaySize = 64.0f;
 constexpr float kIconDragThreshold = 4.0f;
 constexpr float kUnixModLogoDisplayWidth = 142.0f;
 constexpr float kUnixModLogoDisplayHeight = 34.0f;
-constexpr int kMainMenuItemCount = 2;
+constexpr int kMainMenuItemCount = 3;
 constexpr int kEspPlayerItemCount = 10;
 constexpr int kEspMonsterItemCount = 5;
 bool g_collapsed = false;
@@ -315,7 +315,7 @@ void create_unixmod_logo_texture() {
                  kUnixModLogoRgba);
     glBindTexture(GL_TEXTURE_2D, 0);
     app::platform::log_info("droneview",
-                            "Themaphack logo texture created: %dx%d",
+                            "logo texture created: %dx%d",
                             kUnixModLogoWidth, kUnixModLogoHeight);
 }
 
@@ -416,15 +416,7 @@ void activate_control_menu_item(int index) {
             break;
         case 1:
             g_fov_index = 0;
-            g_control_menu_status = "FOV set to 40";
-            break;
-        case 2:
-            g_fov_index = 1;
-            g_control_menu_status = "FOV set to 60";
-            break;
-        case 3:
-            g_fov_index = 2;
-            g_control_menu_status = "FOV set to 80";
+            g_control_menu_status = "FOV set to 63";
             break;
         case 4:
             g_control_menu_status =
@@ -443,20 +435,25 @@ void activate_control_menu_item(int index) {
 
 void activate_main_menu_item(int index) {
     switch (index) {
-        case 0:
-            // Keep the existing Line backend and only expose its existing toggle.
-            g_esp_player_enabled[0] = !g_esp_player_enabled[0];
-            g_main_menu_status.clear();
+        case 0: {
+            const bool enable = !(g_enabled && g_esp_player_enabled[0]);
+            g_enabled = enable;
+            g_esp_player_enabled[0] = enable;
+            g_fov_index = enable ? 0 : kNoFovPreset;
             break;
+        }
         case 1:
-            // One switch controls Drone View and the fixed Wide (60) preset.
-            g_enabled = !g_enabled;
-            g_fov_index = g_enabled ? 1 : kNoFovPreset;
-            g_main_menu_status.clear();
+            g_esp_player_enabled[0] = !g_esp_player_enabled[0];
+            break;
+        case 2:
+            // Fixed FOV 63 toggle remains independent from Line.
+            g_fov_index = (g_fov_index == 0) ? kNoFovPreset : 0;
+            g_enabled = (g_fov_index == 0);
             break;
         default:
             break;
     }
+    g_main_menu_status.clear();
 }
 
 int esp_item_count() {
@@ -559,7 +556,7 @@ void process_control_menu_events() {
         std::lock_guard<std::mutex> lock(g_menu_mutex);
         events.swap(g_menu_events);
     }
-    constexpr int kItemCount = 6;
+    constexpr int kItemCount = 3;
     for (const MenuEvent& event : events) {
         if (!g_control_menu_active.load(std::memory_order_relaxed)) {
             break;
@@ -802,61 +799,7 @@ bool handle_menu_line(const std::string& line) {
 }
 
 void draw_control_menu() {
-    const ImVec4 accent(0.62f, 0.48f, 1.0f, 1.0f);
-    const ImVec4 dim(0.62f, 0.62f, 0.62f, 1.0f);
-    const ImVec4 medium_gray(0.70f, 0.70f, 0.70f, 1.0f);
-
-    ImGui::TextColored(accent, "Drone View Control");
-    ImGui::TextDisabled("Numbered menu - keyboard or tap");
-    ImGui::Separator();
-
-    static const char* const kLabels[] = {
-        "1. Drone View",
-        "2. FOV: Medium",
-        "3. FOV: Wide",
-        "4. FOV: Birdeye",
-        "5. Show Backend Status",
-        "0. Back to Main Menu",
-    };
-
-    for (int i = 0; i < 6; ++i) {
-        const bool selected = i == g_control_menu_index;
-        char row_text[160];
-        if (i == 0) {
-            std::snprintf(row_text, sizeof(row_text), "%s %s", kLabels[i],
-                          g_enabled ? "ON" : "OFF");
-        } else {
-            std::snprintf(row_text, sizeof(row_text), "%s", kLabels[i]);
-        }
-        if (i == 0) {
-            draw_menu_row("drone_control", i, row_text, selected,
-                          MenuIndicator::Toggle, g_enabled,
-                          &g_control_menu_index, activate_control_menu_item);
-        } else if (i >= 1 && i <= kFovPresetCount) {
-            draw_menu_row("drone_control", i, row_text, selected,
-                          MenuIndicator::Radio, g_fov_index == i - 1,
-                          &g_control_menu_index, activate_control_menu_item);
-        } else {
-            draw_menu_row("drone_control", i, row_text, selected,
-                          MenuIndicator::None, false, &g_control_menu_index,
-                          activate_control_menu_item);
-        }
-    }
-
-    ImGui::Separator();
-    if (control_menu_fov_selected()) {
-        ImGui::TextColored(medium_gray, "Status: Drone View %s | FOV %d",
-                           g_enabled ? "ON" : "OFF",
-                           control_menu_fov_value());
-    } else {
-        ImGui::TextColored(medium_gray, "Status: Drone View %s | FOV game default",
-                           g_enabled ? "ON" : "OFF");
-    }
-    if (!g_control_menu_status.empty()) {
-        ImGui::TextWrapped("%s", g_control_menu_status.c_str());
-    }
-    ImGui::Separator();
-    ImGui::TextColored(dim, "enter select  1-5 jump  0 back  q minimize");
+    draw_main_menu();
 }
 
 void draw_esp_menu() {
@@ -866,8 +809,7 @@ void draw_esp_menu() {
     const ImVec4 tab_active_text(0.941f, 0.973f, 1.0f, 1.0f);
 
     ImGui::TextColored(accent, "ESP");
-    ImGui::TextDisabled("Numbered menu - keyboard or tap");
-    ImGui::Separator();
+    
 
     for (int t = 0; t < 2; ++t) {
         if (t > 0) {
@@ -931,51 +873,19 @@ void draw_esp_menu() {
                   g_esp_menu_index == count, MenuIndicator::None, false,
                   &g_esp_menu_index, activate_esp_menu_item);
 
-    ImGui::Separator();
-    ImGui::TextColored(dim, "j/k move  1-9 jump  0 back  q minimize");
-}
 
-void draw_unixmod_logo() {
-    const ImVec2 pos = ImGui::GetCursorScreenPos();
-    if (g_unixmod_logo_texture != 0) {
-        ImGui::Image(
-            reinterpret_cast<ImTextureID>(
-                static_cast<intptr_t>(g_unixmod_logo_texture)),
-            ImVec2(kUnixModLogoDisplayWidth, kUnixModLogoDisplayHeight));
-    } else {
-        ImGui::GetWindowDrawList()->AddRectFilled(
-            pos, ImVec2(pos.x + kUnixModLogoDisplayWidth,
-                        pos.y + kUnixModLogoDisplayHeight),
-            IM_COL32(54, 133, 227, 255));
-        ImGui::GetWindowDrawList()->AddText(
-            ImVec2(pos.x + 12.0f, pos.y + 4.0f),
-            IM_COL32(255, 255, 215, 255), "Themaphack");
-        ImGui::Dummy(
-            ImVec2(kUnixModLogoDisplayWidth, kUnixModLogoDisplayHeight));
-    }
 }
 
 void draw_main_menu() {
-    const ImVec4 dim(0.56f, 0.65f, 0.72f, 1.0f);
-
-    draw_unixmod_logo();
-    ImGui::Spacing();
-    ImGui::TextDisabled("QUICK CONTROLS");
-    ImGui::Separator();
-
-    draw_menu_row("main_menu", 0, "LINE", g_main_menu_index == 0,
-                  MenuIndicator::Toggle, g_esp_player_enabled[0],
-                  &g_main_menu_index, activate_main_menu_item);
-    draw_menu_row("main_menu", 1, "FOV 60", g_main_menu_index == 1,
+    draw_menu_row("main_menu", 0, "QUICK CONTROL", g_main_menu_index == 0,
                   MenuIndicator::Toggle, g_enabled,
                   &g_main_menu_index, activate_main_menu_item);
-
-    ImGui::Spacing();
-    ImGui::Separator();
-    ImGui::TextColored(dim, "LINE: %s    FOV 60: %s",
-                       g_esp_player_enabled[0] ? "ON" : "OFF",
-                       g_enabled ? "ON" : "OFF");
-    ImGui::TextColored(dim, "tap to toggle  j/k move  q minimize");
+    draw_menu_row("main_menu", 1, "LINE", g_main_menu_index == 1,
+                  MenuIndicator::Toggle, g_esp_player_enabled[0],
+                  &g_main_menu_index, activate_main_menu_item);
+    draw_menu_row("main_menu", 2, "FOV 63", g_main_menu_index == 2,
+                  MenuIndicator::Toggle, g_enabled,
+                  &g_main_menu_index, activate_main_menu_item);
 }
 
 void draw_menu() {
@@ -1094,9 +1004,7 @@ void draw_menu() {
                              ImGuiWindowFlags_NoCollapse |
                              ImGuiWindowFlags_AlwaysAutoResize;
 
-    const char* window_id = "Drone Console";
-    const char* window_title = "TMH 2 | themaphack.com";
-
+    const char* window_id = "Droneview";
     if (!ImGui::Begin(window_id, nullptr, flags)) {
         ImGui::End();
         return;
@@ -1109,7 +1017,6 @@ void draw_menu() {
     const bool toggle = ImGui::ArrowButton("##droneview_toggle", ImGuiDir_Down);
     ImGui::SameLine();
 
-    const ImVec2 title_pos = ImGui::GetCursorScreenPos();
     const float title_width = ImGui::GetContentRegionAvail().x;
     if (title_width > 0.0f) {
         ImGui::InvisibleButton("##droneview_drag",
@@ -1121,10 +1028,6 @@ void draw_menu() {
             ImGui::SetWindowPos(ImVec2(pos.x + delta.x, pos.y + delta.y));
         }
     }
-    ImGui::GetWindowDrawList()->AddText(
-        ImVec2(title_pos.x + style.FramePadding.x,
-               title_pos.y + style.FramePadding.y),
-        ImGui::GetColorU32(ImGuiCol_Text), window_title);
 
     if (toggle) {
         minimize_overlay();
@@ -1134,79 +1037,6 @@ void draw_menu() {
         ImGui::Separator();
 
         if (g_main_menu_active.load(std::memory_order_relaxed)) {
-            if (g_console) {
-                const bool focus = consume_console_focus_request();
-                const bool blur = consume_console_blur_request();
-                if (focus) {
-                    g_console->RequestInputFocus();
-                } else if (blur) {
-                    g_console->DeactivateInput();
-                }
-                g_console->DrawInputBar();
-                record_console_input_rect();
-            }
-            process_main_menu_events();
-            ImGui::Separator();
-            draw_main_menu();
-        } else if (g_control_menu_active.load(std::memory_order_relaxed)) {
-            clear_console_input_rect();
-            if (g_console) {
-                const bool focus = consume_console_focus_request();
-                const bool blur = consume_console_blur_request();
-                if (focus) {
-                    g_console->RequestInputFocus();
-                } else if (blur) {
-                    g_console->DeactivateInput();
-                }
-                g_console->DrawInputBar();
-                record_console_input_rect();
-            }
-            process_control_menu_events();
-            ImGui::Separator();
-            draw_control_menu();
-        } else if (g_esp_menu_active.load(std::memory_order_relaxed)) {
-            clear_console_input_rect();
-            if (g_console) {
-                const bool focus = consume_console_focus_request();
-                const bool blur = consume_console_blur_request();
-                if (focus) {
-                    g_console->RequestInputFocus();
-                } else if (blur) {
-                    g_console->DeactivateInput();
-                }
-                g_console->DrawInputBar();
-                record_console_input_rect();
-            }
-            process_esp_menu_events();
-            ImGui::Separator();
-            draw_esp_menu();
-        } else if (g_console) {
-            const bool focus = consume_console_focus_request();
-            const bool blur = consume_console_blur_request();
-            if (focus) {
-                g_console->RequestInputFocus();
-            } else if (blur) {
-                g_console->DeactivateInput();
-            }
-            g_console->DrawInputBar();
-            ImGui::Separator();
-            g_console->DrawLogWindow(false, kConsoleLogHeight);
-            record_console_input_rect();
-        }
-    }
-    ImGui::End();
-}
-
-bool rebuild_font_at(float pixel_size) {
-    ImGuiIO& io = ImGui::GetIO();
-    const bool had_texture = io.Fonts->TexID != 0;
-
-    ImGui_ImplOpenGL3_DestroyFontsTexture();
-    io.Fonts->Clear();
-
-    ImFontConfig font_config;
-    font_config.FontDataOwnedByAtlas = false;
-    font_config.OversampleH = 2;
     font_config.OversampleV = 2;
     font_config.PixelSnapH = true;
     ImFont* font = io.Fonts->AddFontFromMemoryTTF(
@@ -1403,7 +1233,7 @@ bool initialize(const char* ini_filename, const char* log_filename) {
     create_unixmod_logo_texture();
 
     g_console = std::make_unique<ImGuiConsole>("Drone Console", 256);
-    g_console->SetInputHint("Enter command or menu number here");
+    g_console->SetInputHint("");
     g_console->SetLineHandler(handle_menu_line);
     g_console->System().RegisterCommand(
         "status", "Show the drone view backend status", []() {
@@ -1415,17 +1245,14 @@ bool initialize(const char* ini_filename, const char* log_filename) {
         [](int value) { g_enabled = value != 0; },
         csys::Arg<int>("0_or_1"));
     g_console->System().RegisterCommand(
-        "fov", "Set the FOV preset (40, 60, or 80)",
+        "fov", "Set the FOV preset (63)",
         [](int fov) {
-            if (fov == 40) {
+            if (fov == 63) {
                 g_fov_index = 0;
-            } else if (fov == 60) {
-                g_fov_index = 1;
-            } else if (fov == 80) {
-                g_fov_index = 2;
+                g_enabled = true;
             } else {
                 g_console->System().Log(csys::ERROR)
-                    << "fov: expected 40, 60, or 80" << csys::endl;
+                    << "fov: expected 63" << csys::endl;
             }
         },
         csys::Arg<int>("fov"));
