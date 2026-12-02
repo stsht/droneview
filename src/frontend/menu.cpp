@@ -798,6 +798,8 @@ bool handle_menu_line(const std::string& line) {
     return false;
 }
 
+void draw_main_menu();
+
 void draw_control_menu() {
     draw_main_menu();
 }
@@ -889,7 +891,6 @@ void draw_main_menu() {
 }
 
 void draw_menu() {
-    const ImGuiStyle& style = ImGui::GetStyle();
     // Never hide the menu behind an icon that could not be created.
     if (g_collapsed && g_icon_texture == 0) {
         g_collapsed = false;
