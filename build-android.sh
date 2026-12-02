@@ -72,9 +72,7 @@ fi
 # Always use llvm-strip from the Android NDK, never the Linux host strip.
 if [[ -f "$BUILD_DIR/libcstatic.so" ]]; then
     cp -f "$BUILD_DIR/libcstatic.so" "$BUILD_DIR/libcstatic.unstripped.so"
-
     STRIP_BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
-
     if [[ -x "$STRIP_BIN" ]]; then
         before="$(stat -c %s "$BUILD_DIR/libcstatic.so")"
         "$STRIP_BIN" --strip-unneeded "$BUILD_DIR/libcstatic.so"
