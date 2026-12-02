@@ -813,8 +813,7 @@ void draw_esp_menu() {
     const ImVec4 tab_active_text(0.941f, 0.973f, 1.0f, 1.0f);
 
     ImGui::TextColored(accent, "ESP");
-    ImGui::TextDisabled("Numbered menu - keyboard or tap");
-    ImGui::Separator();
+    
 
     for (int t = 0; t < 2; ++t) {
         if (t > 0) {
@@ -1011,7 +1010,6 @@ void draw_menu() {
                              ImGuiWindowFlags_AlwaysAutoResize;
 
     const char* window_id = "Droneview";
-    const char* window_title = "";
 
     if (!ImGui::Begin(window_id, nullptr, flags)) {
         ImGui::End();
@@ -1038,7 +1036,6 @@ void draw_menu() {
         }
     }
     (void)title_pos;
-    (void)window_title;
 
     if (toggle) {
         minimize_overlay();
