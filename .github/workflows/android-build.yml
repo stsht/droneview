@@ -1,0 +1,54 @@
+name: Android ARM64 Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Android SDK and NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install NDK
+        run: sdkmanager "ndk;28.2.13676358"
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build
+
+      - name: Build ARM64 library
+        env:
+          BUILD_DIR: build-android
+          JOBS: 2
+        run: |
+          chmod +x build-android.sh
+          ANDROID_NDK="$ANDROID_HOME/ndk/28.2.13676358" ./build-android.sh --clean
+
+      - name: Verify output
+        run: |
+          test -s build-android/libcstatic.so
+          file build-android/libcstatic.so
+          readelf -h build-android/libcstatic.so | grep -E 'Class:|Machine:'
+          readelf --dyn-syms build-android/libcstatic.so | grep -E 'JNI_OnLoad|dv_start|dv_stop'
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: droneview-android-arm64
+          path: |
+            build-android/libcstatic.so
+            build-android/libcstatic.unstripped.so
+          if-no-files-found: error
+          retention-days: 14

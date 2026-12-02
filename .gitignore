@@ -1,0 +1,12 @@
+# CMake / Android build output
+/build-android/
+/cmake-build-*/
+/CMakeFiles/
+/CMakeCache.txt
+/cmake_install.cmake
+/Makefile
+
+# Local IDE / OS files
+.idea/
+.vscode/
+.DS_Store
