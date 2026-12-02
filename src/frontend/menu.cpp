@@ -803,61 +803,7 @@ bool handle_menu_line(const std::string& line) {
 }
 
 void draw_control_menu() {
-    const ImVec4 accent(0.62f, 0.48f, 1.0f, 1.0f);
-    const ImVec4 dim(0.62f, 0.62f, 0.62f, 1.0f);
-    const ImVec4 medium_gray(0.70f, 0.70f, 0.70f, 1.0f);
-
-    ImGui::TextColored(accent, "Drone View Control");
-    ImGui::TextDisabled("Numbered menu - keyboard or tap");
-    ImGui::Separator();
-
-    static const char* const kLabels[] = {
-        "1. Drone View",
-        "2. FOV: Medium",
-        "3. FOV: Wide",
-        "4. FOV: Birdeye",
-        "5. Show Backend Status",
-        "0. Back to Main Menu",
-    };
-
-    for (int i = 0; i < 6; ++i) {
-        const bool selected = i == g_control_menu_index;
-        char row_text[160];
-        if (i == 0) {
-            std::snprintf(row_text, sizeof(row_text), "%s %s", kLabels[i],
-                          g_enabled ? "ON" : "OFF");
-        } else {
-            std::snprintf(row_text, sizeof(row_text), "%s", kLabels[i]);
-        }
-        if (i == 0) {
-            draw_menu_row("drone_control", i, row_text, selected,
-                          MenuIndicator::Toggle, g_enabled,
-                          &g_control_menu_index, activate_control_menu_item);
-        } else if (i >= 1 && i <= kFovPresetCount) {
-            draw_menu_row("drone_control", i, row_text, selected,
-                          MenuIndicator::Radio, g_fov_index == i - 1,
-                          &g_control_menu_index, activate_control_menu_item);
-        } else {
-            draw_menu_row("drone_control", i, row_text, selected,
-                          MenuIndicator::None, false, &g_control_menu_index,
-                          activate_control_menu_item);
-        }
-    }
-
-    ImGui::Separator();
-    if (control_menu_fov_selected()) {
-        ImGui::TextColored(medium_gray, "Status: Drone View %s | FOV %d",
-                           g_enabled ? "ON" : "OFF",
-                           control_menu_fov_value());
-    } else {
-        ImGui::TextColored(medium_gray, "Status: Drone View %s | FOV game default",
-                           g_enabled ? "ON" : "OFF");
-    }
-    if (!g_control_menu_status.empty()) {
-        ImGui::TextWrapped("%s", g_control_menu_status.c_str());
-    }
-    ImGui::Separator();
-    ImGui::TextColored(dim, "enter select  1-5 jump  0 back  q minimize");
+    draw_main_menu();
 }
 
 void draw_esp_menu() {
