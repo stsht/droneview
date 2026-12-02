@@ -56,7 +56,7 @@ constexpr float kIconDisplaySize = 64.0f;
 constexpr float kIconDragThreshold = 4.0f;
 constexpr float kUnixModLogoDisplayWidth = 142.0f;
 constexpr float kUnixModLogoDisplayHeight = 34.0f;
-constexpr int kMainMenuItemCount = 2;
+constexpr int kMainMenuItemCount = 3;
 constexpr int kEspPlayerItemCount = 10;
 constexpr int kEspMonsterItemCount = 5;
 bool g_collapsed = false;
@@ -435,16 +435,15 @@ void activate_control_menu_item(int index) {
 
 void activate_main_menu_item(int index) {
     switch (index) {
-        case 0:
-            // Master quick control toggles Drone View + Line together.
-            g_enabled = !g_enabled;
-            g_esp_player_enabled[0] = g_enabled;
-            g_fov_index = g_enabled ? 0 : kNoFovPreset;
-            g_main_menu_status.clear();
+        case 0: {
+            const bool enable = !(g_enabled && g_esp_player_enabled[0]);
+            g_enabled = enable;
+            g_esp_player_enabled[0] = enable;
+            g_fov_index = enable ? 0 : kNoFovPreset;
             break;
+        }
         case 1:
             g_esp_player_enabled[0] = !g_esp_player_enabled[0];
-            g_main_menu_status.clear();
             break;
         case 2:
             if (g_fov_index == 0) {
@@ -454,11 +453,11 @@ void activate_main_menu_item(int index) {
                 g_fov_index = 0;
                 g_enabled = true;
             }
-            g_main_menu_status.clear();
             break;
         default:
             break;
     }
+    g_main_menu_status.clear();
 }
 
 int esp_item_count() {
@@ -635,7 +634,7 @@ void process_main_menu_events() {
             } else if (c == ' ' || c == '\r' || c == '\n') {
                 activate_main_menu_item(g_main_menu_index);
             } else if (c >= '1' &&
-                       c < static_cast<unsigned int>('1' + kMainMenuItemCount + 1)) {
+                       c < static_cast<unsigned int>('1' + kMainMenuItemCount)) {
                 g_main_menu_index = static_cast<int>(c - '1');
             }
             continue;
