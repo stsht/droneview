@@ -446,13 +446,9 @@ void activate_main_menu_item(int index) {
             g_esp_player_enabled[0] = !g_esp_player_enabled[0];
             break;
         case 2:
-            if (g_fov_index == 0) {
-                g_fov_index = kNoFovPreset;
-                g_enabled = false;
-            } else {
-                g_fov_index = 0;
-                g_enabled = true;
-            }
+            // Fixed FOV 63 toggle remains independent from Line.
+            g_fov_index = (g_fov_index == 0) ? kNoFovPreset : 0;
+            g_enabled = (g_fov_index == 0);
             break;
         default:
             break;
