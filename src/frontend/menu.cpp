@@ -1065,24 +1065,6 @@ void configure_ui_for_display(int width, int height) {
         g_ui_scale, width, height);
 }
 
-    const float min_dim = static_cast<float>(std::min(width, height));
-    float pixel_size =
-        std::round(min_dim * kFontSizeRatio + kFontSizeOffset);
-    pixel_size = std::max(kFontPixelMin, std::min(pixel_size, kFontPixelMax));
-    g_ui_scale = pixel_size / kUiScaleBase;
-    g_display_configured = true;
-    if (rebuild_font_at(pixel_size)) {
-        app::platform::log_info(
-            "droneview",
-            "UI font: DroidSans @ %.0fpx, scale %.2f (display %dx%d)",
-            pixel_size, g_ui_scale, width, height);
-    } else {
-        app::platform::log_error(
-            "droneview", "UI font rebuild failed for display %dx%d", width,
-            height);
-    }
-}
-
 }  // namespace
 
 bool initialize(const char* ini_filename, const char* log_filename) {
