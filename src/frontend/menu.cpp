@@ -1010,7 +1010,6 @@ void draw_menu() {
                              ImGuiWindowFlags_AlwaysAutoResize;
 
     const char* window_id = "Droneview";
-
     if (!ImGui::Begin(window_id, nullptr, flags)) {
         ImGui::End();
         return;
@@ -1023,7 +1022,6 @@ void draw_menu() {
     const bool toggle = ImGui::ArrowButton("##droneview_toggle", ImGuiDir_Down);
     ImGui::SameLine();
 
-    const ImVec2 title_pos = ImGui::GetCursorScreenPos();
     const float title_width = ImGui::GetContentRegionAvail().x;
     if (title_width > 0.0f) {
         ImGui::InvisibleButton("##droneview_drag",
@@ -1035,7 +1033,6 @@ void draw_menu() {
             ImGui::SetWindowPos(ImVec2(pos.x + delta.x, pos.y + delta.y));
         }
     }
-    (void)title_pos;
 
     if (toggle) {
         minimize_overlay();
