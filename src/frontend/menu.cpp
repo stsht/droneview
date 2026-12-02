@@ -1042,52 +1042,6 @@ void draw_menu() {
         ImGui::Separator();
 
         if (g_main_menu_active.load(std::memory_order_relaxed)) {
-            clear_console_input_rect();
-            process_main_menu_events();
-            draw_main_menu();
-        } else if (g_esp_menu_active.load(std::memory_order_relaxed)) {
-            clear_console_input_rect();
-            if (g_console) {
-                const bool focus = consume_console_focus_request();
-                const bool blur = consume_console_blur_request();
-                if (focus) {
-                    g_console->RequestInputFocus();
-                } else if (blur) {
-                    g_console->DeactivateInput();
-                }
-                g_console->DrawInputBar();
-                record_console_input_rect();
-            }
-            process_esp_menu_events();
-            ImGui::Separator();
-            draw_esp_menu();
-        } else if (g_console) {
-            const bool focus = consume_console_focus_request();
-            const bool blur = consume_console_blur_request();
-            if (focus) {
-                g_console->RequestInputFocus();
-            } else if (blur) {
-                g_console->DeactivateInput();
-            }
-            g_console->DrawInputBar();
-            ImGui::Separator();
-            g_console->DrawLogWindow(false, kConsoleLogHeight);
-            record_console_input_rect();
-        }
-    }
-    ImGui::End();
-}
-
-bool rebuild_font_at(float pixel_size) {
-    ImGuiIO& io = ImGui::GetIO();
-    const bool had_texture = io.Fonts->TexID != 0;
-
-    ImGui_ImplOpenGL3_DestroyFontsTexture();
-    io.Fonts->Clear();
-
-    ImFontConfig font_config;
-    font_config.FontDataOwnedByAtlas = false;
-    font_config.OversampleH = 2;
     font_config.OversampleV = 2;
     font_config.PixelSnapH = true;
     ImFont* font = io.Fonts->AddFontFromMemoryTTF(
