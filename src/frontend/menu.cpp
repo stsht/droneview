@@ -1037,38 +1037,18 @@ void draw_menu() {
         ImGui::Separator();
 
         if (g_main_menu_active.load(std::memory_order_relaxed)) {
-    font_config.OversampleV = 2;
-    font_config.PixelSnapH = true;
-    ImFont* font = io.Fonts->AddFontFromMemoryTTF(
-        const_cast<unsigned char*>(kDroidSansTtf),
-        static_cast<int>(kDroidSansTtf_len), pixel_size, &font_config,
-        io.Fonts->GetGlyphRangesDefault());
-    if (font != nullptr) {
-        io.FontDefault = font;
-        g_font_scale = 1.0f;
-    } else {
-        io.Fonts->AddFontDefault();
-        io.FontDefault = nullptr;
-        g_font_scale = g_ui_scale;
-    }
-    io.FontGlobalScale = g_font_scale;
-
-    if (!io.Fonts->Build()) {
-        io.Fonts->Clear();
-        io.Fonts->AddFontDefault();
-        io.FontDefault = nullptr;
-        g_font_scale = g_ui_scale;
-        io.FontGlobalScale = g_font_scale;
-        if (!io.Fonts->Build()) {
-            return false;
+            draw_main_menu();
+        } else if (g_control_menu_active.load(std::memory_order_relaxed)) {
+            draw_control_menu();
+        } else if (g_esp_menu_active.load(std::memory_order_relaxed)) {
+            draw_esp_menu();
+        } else {
+            draw_main_menu();
         }
     }
-    // When device objects already exist the font texture must be recreated
-    // now; before the first frame the backend builds it from the new atlas.
-    if (had_texture) {
-        ImGui_ImplOpenGL3_CreateFontsTexture();
-    }
-    return true;
+
+    ImGui::End();
+    clear_console_input_rect();
 }
 
 void configure_ui_for_display(int width, int height) {
@@ -1077,17 +1057,12 @@ void configure_ui_for_display(int width, int height) {
         std::round(min_dim * kFontSizeRatio + kFontSizeOffset);
     pixel_size = std::max(kFontPixelMin, std::min(pixel_size, kFontPixelMax));
     g_ui_scale = pixel_size / kUiScaleBase;
+    g_font_scale = g_ui_scale;
     g_display_configured = true;
-    if (rebuild_font_at(pixel_size)) {
-        app::platform::log_info(
-            "droneview",
-            "UI font: DroidSans @ %.0fpx, scale %.2f (display %dx%d)",
-            pixel_size, g_ui_scale, width, height);
-    } else {
-        app::platform::log_error(
-            "droneview", "UI font rebuild failed for display %dx%d", width,
-            height);
-    }
+    app::platform::log_info(
+        "droneview",
+        "UI scale: %.2f (display %dx%d)",
+        g_ui_scale, width, height);
 }
 
 }  // namespace
