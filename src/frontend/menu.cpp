@@ -880,6 +880,7 @@ void draw_main_menu() {
 
     const ImVec2 button_pos = ImGui::GetCursorScreenPos();
     ImGui::InvisibleButton("##main_eye_toggle", button_size);
+    const bool clicked = ImGui::IsItemClicked();
     const ImVec2 center(button_pos.x + button_size.x * 0.5f,
                         button_pos.y + button_size.y * 0.43f);
     const ImU32 eye_color = enabled ? IM_COL32(57, 255, 20, 255)
@@ -910,7 +911,7 @@ void draw_main_menu() {
                                : ImVec4(0.96f, 0.96f, 0.96f, 1.0f),
                        "%s", status);
 
-    if (ImGui::IsItemClicked()) {
+    if (clicked) {
         activate_main_menu_item(0);
     }
 }
