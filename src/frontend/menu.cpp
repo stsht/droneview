@@ -56,7 +56,7 @@ constexpr float kIconDisplaySize = 64.0f;
 constexpr float kIconDragThreshold = 4.0f;
 constexpr float kUnixModLogoDisplayWidth = 142.0f;
 constexpr float kUnixModLogoDisplayHeight = 34.0f;
-constexpr int kMainMenuItemCount = 3;
+constexpr int kMainMenuItemCount = 1;
 constexpr int kEspPlayerItemCount = 10;
 constexpr int kEspMonsterItemCount = 5;
 bool g_collapsed = false;
@@ -434,25 +434,17 @@ void activate_control_menu_item(int index) {
 }
 
 void activate_main_menu_item(int index) {
-    switch (index) {
-        case 0: {
-            const bool enable = !(g_enabled && g_esp_player_enabled[0]);
-            g_enabled = enable;
-            g_esp_player_enabled[0] = enable;
-            g_fov_index = enable ? 0 : kNoFovPreset;
-            break;
-        }
-        case 1:
-            g_esp_player_enabled[0] = !g_esp_player_enabled[0];
-            break;
-        case 2:
-            // Fixed FOV 63 toggle remains independent from Line.
-            g_fov_index = (g_fov_index == 0) ? kNoFovPreset : 0;
-            g_enabled = (g_fov_index == 0);
-            break;
-        default:
-            break;
+    if (index != 0) {
+        return;
     }
+
+    // One eye toggle controls the complete quick-control state:
+    // Drone View, Line ESP, and the fixed FOV 63 preset.
+    const bool enable = !(g_enabled && g_esp_player_enabled[0] &&
+                          g_fov_index == 0);
+    g_enabled = enable;
+    g_esp_player_enabled[0] = enable;
+    g_fov_index = enable ? 0 : kNoFovPreset;
     g_main_menu_status.clear();
 }
 
@@ -879,15 +871,48 @@ void draw_esp_menu() {
 }
 
 void draw_main_menu() {
-    draw_menu_row("main_menu", 0, "QUICK CONTROL", g_main_menu_index == 0,
-                  MenuIndicator::Toggle, g_enabled,
-                  &g_main_menu_index, activate_main_menu_item);
-    draw_menu_row("main_menu", 1, "LINE", g_main_menu_index == 1,
-                  MenuIndicator::Toggle, g_esp_player_enabled[0],
-                  &g_main_menu_index, activate_main_menu_item);
-    draw_menu_row("main_menu", 2, "FOV 63", g_main_menu_index == 2,
-                  MenuIndicator::Toggle, g_enabled,
-                  &g_main_menu_index, activate_main_menu_item);
+    const bool enabled = g_enabled && g_esp_player_enabled[0] &&
+                         g_fov_index == 0;
+    const ImVec2 button_size(88.0f, 76.0f);
+    const float available = ImGui::GetContentRegionAvail().x;
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() +
+                         std::max(0.0f, (available - button_size.x) * 0.5f));
+
+    const ImVec2 button_pos = ImGui::GetCursorScreenPos();
+    ImGui::InvisibleButton("##main_eye_toggle", button_size);
+    const ImVec2 center(button_pos.x + button_size.x * 0.5f,
+                        button_pos.y + button_size.y * 0.43f);
+    const ImU32 eye_color = enabled ? IM_COL32(57, 255, 20, 255)
+                                    : IM_COL32(245, 245, 245, 255);
+
+    // Draw a clean eye outline and pupil; color communicates the live state.
+    ImVec2 eye_points[17];
+    constexpr int kEyeSegments = 16;
+    const float radius_x = 25.0f;
+    const float radius_y = 14.0f;
+    for (int i = 0; i <= kEyeSegments; ++i) {
+        const float angle = 6.28318530718f * static_cast<float>(i) /
+                            static_cast<float>(kEyeSegments);
+        eye_points[i] = ImVec2(center.x + std::cos(angle) * radius_x,
+                               center.y + std::sin(angle) * radius_y);
+    }
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->AddPolyline(eye_points, kEyeSegments + 1, eye_color, false, 2.8f);
+    draw->AddCircleFilled(center, 7.0f, eye_color);
+    draw->AddCircle(center, 10.0f, eye_color, 0, 1.8f);
+
+    const char* status = enabled ? "ON" : "OFF";
+    const ImVec2 status_size = ImGui::CalcTextSize(status);
+    ImGui::SetCursorScreenPos(ImVec2(button_pos.x +
+                                        (button_size.x - status_size.x) * 0.5f,
+                                    button_pos.y + 59.0f));
+    ImGui::TextColored(enabled ? ImVec4(0.22f, 1.0f, 0.08f, 1.0f)
+                               : ImVec4(0.96f, 0.96f, 0.96f, 1.0f),
+                       "%s", status);
+
+    if (ImGui::IsItemClicked()) {
+        activate_main_menu_item(0);
+    }
 }
 
 void draw_menu() {
