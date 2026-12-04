@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cctype>
 #include <cmath>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <deque>
@@ -68,6 +69,8 @@ bool g_icon_position_valid = false;
 float g_icon_x = 40.0f;
 float g_icon_y = 40.0f;
 bool g_icon_drag_moved = false;
+bool g_icon_long_press_opened = false;
+std::chrono::steady_clock::time_point g_icon_press_time{};
 float g_icon_drag_start_x = 0.0f;
 float g_icon_drag_start_y = 0.0f;
 float g_icon_window_start_x = 0.0f;
@@ -874,47 +877,13 @@ void draw_esp_menu() {
 void draw_main_menu() {
     const bool enabled = g_enabled && g_esp_player_enabled[0] &&
                          g_esp_player_enabled[1] && g_fov_index == 0;
-    const ImVec2 button_size(88.0f, 76.0f);
-    const float available = ImGui::GetContentRegionAvail().x;
-    ImGui::SetCursorPosX(ImGui::GetCursorPosX() +
-                         std::max(0.0f, (available - button_size.x) * 0.5f));
-
-    const ImVec2 button_pos = ImGui::GetCursorScreenPos();
-    ImGui::InvisibleButton("##main_eye_toggle", button_size);
-    const bool clicked = ImGui::IsItemClicked();
-    const ImVec2 center(button_pos.x + button_size.x * 0.5f,
-                        button_pos.y + button_size.y * 0.43f);
-    const ImU32 eye_color = enabled ? IM_COL32(57, 255, 20, 255)
-                                    : IM_COL32(245, 245, 245, 255);
-
-    // Draw a clean eye outline and pupil; color communicates the live state.
-    ImVec2 eye_points[17];
-    constexpr int kEyeSegments = 16;
-    const float radius_x = 25.0f;
-    const float radius_y = 14.0f;
-    for (int i = 0; i <= kEyeSegments; ++i) {
-        const float angle = 6.28318530718f * static_cast<float>(i) /
-                            static_cast<float>(kEyeSegments);
-        eye_points[i] = ImVec2(center.x + std::cos(angle) * radius_x,
-                               center.y + std::sin(angle) * radius_y);
-    }
-    ImDrawList* draw = ImGui::GetWindowDrawList();
-    draw->AddPolyline(eye_points, kEyeSegments + 1, eye_color, false, 2.8f);
-    draw->AddCircleFilled(center, 7.0f, eye_color);
-    draw->AddCircle(center, 10.0f, eye_color, 0, 1.8f);
-
-    const char* status = enabled ? "ON" : "OFF";
-    const ImVec2 status_size = ImGui::CalcTextSize(status);
-    ImGui::SetCursorScreenPos(ImVec2(button_pos.x +
-                                        (button_size.x - status_size.x) * 0.5f,
-                                    button_pos.y + 59.0f));
+    ImGui::Spacing();
     ImGui::TextColored(enabled ? ImVec4(0.22f, 1.0f, 0.08f, 1.0f)
                                : ImVec4(0.96f, 0.96f, 0.96f, 1.0f),
-                       "%s", status);
-
-    if (clicked) {
-        activate_main_menu_item(0);
-    }
+                       "Drone View + FOV 63 + Line + Hero: %s",
+                       enabled ? "ON" : "OFF");
+    ImGui::TextWrapped("Tap the floating eye icon to toggle all features. "
+                       "Long-press it to reopen this menu; drag to move it.");
 }
 
 void draw_menu() {
@@ -976,6 +945,8 @@ void draw_menu() {
                 g_icon_window_start_x = window.x;
                 g_icon_window_start_y = window.y;
                 g_icon_drag_moved = false;
+                g_icon_long_press_opened = false;
+                g_icon_press_time = std::chrono::steady_clock::now();
             }
             if (ImGui::IsItemActive()) {
                 const ImVec2 mouse = ImGui::GetIO().MousePos;
@@ -985,6 +956,15 @@ void draw_menu() {
                     (std::fabs(dx) > kIconDragThreshold ||
                      std::fabs(dy) > kIconDragThreshold)) {
                     g_icon_drag_moved = true;
+                }
+                if (!g_icon_drag_moved && !g_icon_long_press_opened &&
+                    std::chrono::steady_clock::now() - g_icon_press_time >=
+                        std::chrono::milliseconds(650)) {
+                    g_icon_long_press_opened = true;
+                    g_collapsed = false;
+                    g_restore_position = true;
+                    g_restore_x = g_icon_x;
+                    g_restore_y = g_icon_y;
                 }
                 if (g_icon_drag_moved) {
                     g_icon_x = g_icon_window_start_x + dx;
@@ -998,13 +978,13 @@ void draw_menu() {
                 }
             }
             if (ImGui::IsItemDeactivated()) {
-                if (!g_icon_drag_moved) {
-                    g_collapsed = false;
-                    g_restore_position = true;
-                    g_restore_x = g_icon_x;
-                    g_restore_y = g_icon_y;
+                if (!g_icon_drag_moved && !g_icon_long_press_opened) {
+                    // A short tap on the floating eye toggles features in place.
+                    // It must not expand the menu.
+                    activate_main_menu_item(0);
                 }
                 g_icon_drag_moved = false;
+                g_icon_long_press_opened = false;
             }
             record_menu_rect();
             clear_console_input_rect();
