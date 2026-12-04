@@ -16,6 +16,7 @@
 #include "app/platform/platform.h"
 #include "droneview/backend.h"
 #include "droneview/line_backend.h"
+#include "droneview/heroes_backend.h"
 
 #include "backend/soft_keyboard.h"
 
@@ -438,12 +439,12 @@ void activate_main_menu_item(int index) {
         return;
     }
 
-    // One eye toggle controls the complete quick-control state:
-    // Drone View, Line ESP, and the fixed FOV 63 preset.
+    // One eye toggle controls Drone View, FOV 63, Line ESP, and Hero ESP.
     const bool enable = !(g_enabled && g_esp_player_enabled[0] &&
-                          g_fov_index == 0);
+                          g_esp_player_enabled[1] && g_fov_index == 0);
     g_enabled = enable;
     g_esp_player_enabled[0] = enable;
+    g_esp_player_enabled[1] = enable;
     g_fov_index = enable ? 0 : kNoFovPreset;
     g_main_menu_status.clear();
 }
@@ -872,7 +873,7 @@ void draw_esp_menu() {
 
 void draw_main_menu() {
     const bool enabled = g_enabled && g_esp_player_enabled[0] &&
-                         g_fov_index == 0;
+                         g_esp_player_enabled[1] && g_fov_index == 0;
     const ImVec2 button_size(88.0f, 76.0f);
     const float available = ImGui::GetContentRegionAvail().x;
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() +
@@ -1307,9 +1308,11 @@ void frame() {
     apply_key_events();
     ImGui::NewFrame();
     draw_menu();
-    // ESP menu "Line" toggle drives the line overlay.
+    // ESP menu toggles drive the independent Line and Hero overlays.
     dv::line::set_line_enabled(g_esp_player_enabled[0]);
     dv::line::render();
+    dv::heroes::set_heroes_enabled(g_esp_player_enabled[1]);
+    dv::heroes::render();
     ImGui::Render();
     g_text_input_wanted.store(io.WantTextInput, std::memory_order_relaxed);
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
@@ -1325,6 +1328,7 @@ void shutdown() {
         return;
     }
     dv::line::shutdown();
+    dv::heroes::shutdown();
     dv::soft_keyboard::destroy();
     destroy_icon_texture();
     destroy_unixmod_logo_texture();
@@ -1382,6 +1386,7 @@ void reset_for_context_loss() {
         return;
     }
     dv::soft_keyboard::destroy();
+    dv::heroes::reset_for_context_loss();
     // The old EGL context is gone, so GL deletion is invalid here. The
     // backend's GL objects leak with that context; this is safer than issuing
     // GL calls in the new context.
