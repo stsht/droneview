@@ -930,9 +930,16 @@ void draw_menu() {
                                    ImVec2(kIconDisplaySize, kIconDisplaySize));
             const ImVec2 icon_max(icon_min.x + kIconDisplaySize,
                                   icon_min.y + kIconDisplaySize);
+            const bool features_enabled =
+                g_enabled && g_esp_player_enabled[0] &&
+                g_esp_player_enabled[1] && g_fov_index == 0;
+            const ImU32 icon_tint = features_enabled
+                                        ? IM_COL32(57, 255, 20, 255)
+                                        : IM_COL32(245, 245, 245, 255);
             ImGui::GetWindowDrawList()->AddImage(
                 reinterpret_cast<ImTextureID>(static_cast<intptr_t>(g_icon_texture)),
-                icon_min, icon_max);
+                icon_min, icon_max, ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f),
+                icon_tint);
             if (ImGui::IsItemHovered()) {
                 ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
             }
