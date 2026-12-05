@@ -18,6 +18,7 @@
 #include "droneview/backend.h"
 #include "droneview/line_backend.h"
 #include "droneview/heroes_backend.h"
+#include "droneview/minimap_backend.h"
 
 #include "backend/soft_keyboard.h"
 
@@ -124,6 +125,12 @@ int g_esp_menu_tab = 0;
 bool g_esp_player_enabled[kEspPlayerItemCount] = {};
 bool g_esp_monster_enabled[kEspMonsterItemCount] = {};
 bool g_minimap_enabled = false;
+bool g_minimap_settings_open = false;
+float g_minimap_pos_x = 80.0f;
+float g_minimap_pos_y = 40.0f;
+float g_minimap_width = 300.0f;
+float g_minimap_height = 300.0f;
+float g_minimap_icon_size = 38.0f;
 bool g_draft_info_enabled = false;
 
 std::mutex g_rect_mutex;
@@ -132,6 +139,11 @@ float g_menu_y = 0.0f;
 float g_menu_w = 0.0f;
 float g_menu_h = 0.0f;
 bool g_menu_rect_valid = false;
+float g_minimap_settings_x = 0.0f;
+float g_minimap_settings_y = 0.0f;
+float g_minimap_settings_w = 0.0f;
+float g_minimap_settings_h = 0.0f;
+bool g_minimap_settings_rect_valid = false;
 float g_console_input_x = 0.0f;
 float g_console_input_y = 0.0f;
 float g_console_input_w = 0.0f;
@@ -152,6 +164,20 @@ void record_menu_rect() {
     g_menu_w = size.x;
     g_menu_h = size.y;
     g_menu_rect_valid = true;
+}
+
+void record_minimap_settings_rect() {
+    const ImVec2 pos = ImGui::GetWindowPos();
+    const ImVec2 size = ImGui::GetWindowSize();
+    if (size.x <= 0.0f || size.y <= 0.0f) {
+        return;
+    }
+    std::lock_guard<std::mutex> lock(g_rect_mutex);
+    g_minimap_settings_x = pos.x;
+    g_minimap_settings_y = pos.y;
+    g_minimap_settings_w = size.x;
+    g_minimap_settings_h = size.y;
+    g_minimap_settings_rect_valid = true;
 }
 
 void record_console_input_rect() {
@@ -884,6 +910,48 @@ void draw_main_menu() {
                        enabled ? "ON" : "OFF");
     ImGui::TextWrapped("Tap the floating eye icon to toggle all features. "
                        "Long-press it to reopen this menu; drag to move it.");
+    ImGui::Spacing();
+    if (ImGui::Button(g_minimap_enabled ? "Minimap: ON" : "Minimap: OFF")) {
+        g_minimap_enabled = !g_minimap_enabled;
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Minimap Settings")) {
+        g_minimap_settings_open = true;
+    }
+}
+
+void draw_minimap_settings_window() {
+    if (!g_minimap_settings_open) {
+        std::lock_guard<std::mutex> lock(g_rect_mutex);
+        g_minimap_settings_rect_valid = false;
+        return;
+    }
+
+    ImGui::SetNextWindowSize(ImVec2(430.0f, 0.0f), ImGuiCond_FirstUseEver);
+    if (ImGui::Begin("Minimap Settings", &g_minimap_settings_open,
+                     ImGuiWindowFlags_AlwaysAutoResize)) {
+        record_minimap_settings_rect();
+        const ImVec2 display = ImGui::GetIO().DisplaySize;
+        const float max_x = std::max(0.0f, display.x);
+        const float max_y = std::max(0.0f, display.y);
+        ImGui::TextUnformatted("Layout controls");
+        ImGui::Separator();
+        ImGui::SliderFloat("Position X", &g_minimap_pos_x, 0.0f, max_x, "%.0f");
+        ImGui::SliderFloat("Position Y", &g_minimap_pos_y, 0.0f, max_y, "%.0f");
+        ImGui::SliderFloat("Size X", &g_minimap_width, 50.0f,
+                           std::max(50.0f, display.x), "%.0f");
+        ImGui::SliderFloat("Size Y", &g_minimap_height, 50.0f,
+                           std::max(50.0f, display.y), "%.0f");
+        ImGui::SliderFloat("Hero Icon Size", &g_minimap_icon_size, 8.0f,
+                           80.0f, "%.0f");
+        ImGui::TextDisabled("Settings are saved in memory for this session.");
+    }
+    ImGui::End();
+
+    if (!g_minimap_settings_open) {
+        std::lock_guard<std::mutex> lock(g_rect_mutex);
+        g_minimap_settings_rect_valid = false;
+    }
 }
 
 void draw_menu() {
@@ -1064,6 +1132,7 @@ void draw_menu() {
 
     ImGui::End();
     clear_console_input_rect();
+    draw_minimap_settings_window();
 }
 
 void configure_ui_for_display(int width, int height) {
@@ -1300,6 +1369,11 @@ void frame() {
     dv::line::render();
     dv::heroes::set_heroes_enabled(g_esp_player_enabled[1]);
     dv::heroes::render();
+    dv::minimap::set_enabled(g_minimap_enabled);
+    dv::minimap::set_position(g_minimap_pos_x, g_minimap_pos_y);
+    dv::minimap::set_size(g_minimap_width, g_minimap_height);
+    dv::minimap::set_icon_size(g_minimap_icon_size);
+    dv::minimap::render();
     ImGui::Render();
     g_text_input_wanted.store(io.WantTextInput, std::memory_order_relaxed);
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
@@ -1316,6 +1390,7 @@ void shutdown() {
     }
     dv::line::shutdown();
     dv::heroes::shutdown();
+    dv::minimap::shutdown();
     dv::soft_keyboard::destroy();
     destroy_icon_texture();
     destroy_unixmod_logo_texture();
@@ -1338,6 +1413,8 @@ void shutdown() {
         enabled = false;
     }
     g_minimap_enabled = false;
+    g_minimap_settings_open = false;
+    g_minimap_settings_rect_valid = false;
     g_draft_info_enabled = false;
     g_control_menu_active.store(false, std::memory_order_relaxed);
     g_control_menu_index = 0;
@@ -1428,8 +1505,15 @@ void reset_for_context_loss() {
 
 bool touch_captures(float x, float y) {
     std::lock_guard<std::mutex> lock(g_rect_mutex);
-    return g_menu_rect_valid && x >= g_menu_x && y >= g_menu_y &&
-           x <= g_menu_x + g_menu_w && y <= g_menu_y + g_menu_h;
+    const bool in_main = g_menu_rect_valid && x >= g_menu_x &&
+                         y >= g_menu_y && x <= g_menu_x + g_menu_w &&
+                         y <= g_menu_y + g_menu_h;
+    const bool in_minimap = g_minimap_settings_rect_valid &&
+                            x >= g_minimap_settings_x &&
+                            y >= g_minimap_settings_y &&
+                            x <= g_minimap_settings_x + g_minimap_settings_w &&
+                            y <= g_minimap_settings_y + g_minimap_settings_h;
+    return in_main || in_minimap;
 }
 
 void queue_touch(float x, float y, int action) {
