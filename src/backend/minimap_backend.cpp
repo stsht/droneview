@@ -9,6 +9,7 @@
 #include <mutex>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <GLES3/gl3.h>
@@ -218,12 +219,12 @@ std::vector<Entity> snapshot_locked(int& local_camp, bool& camp_known) {
         item.camp = read_at<int>(entity, g_camp_offset, 0);
         item.dead = read_at<std::uint8_t>(entity, g_dead_offset, 0) != 0;
         item.position = read_at<Vec3>(entity, g_position_offset, Vec3{});
-        item.hp = read_at<int>(entity, g_hp_offset, 0);
-        item.hp_max = read_at<int>(entity, g_hp_max_offset, 0);
+        item.hp = g_hp_offset != 0 ? read_at<int>(entity, g_hp_offset, 0) : 0;
+        item.hp_max = g_hp_max_offset != 0
+                          ? read_at<int>(entity, g_hp_max_offset, 0)
+                          : 0;
         item.role_name = read_string(helpers, entity, g_role_name_offset);
-        if (std::isfinite(item.position.x) &&
-            std::isfinite(item.position.z) && (item.position.x != 0.0f ||
-                                                item.position.z != 0.0f)) {
+        if (std::isfinite(item.position.x) && std::isfinite(item.position.z)) {
             result.push_back(std::move(item));
         }
     }
