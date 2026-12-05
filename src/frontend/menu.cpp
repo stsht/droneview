@@ -1451,6 +1451,7 @@ void reset_for_context_loss() {
     }
     dv::soft_keyboard::destroy();
     dv::heroes::reset_for_context_loss();
+    dv::minimap::reset_for_context_loss();
     // The old EGL context is gone, so GL deletion is invalid here. The
     // backend's GL objects leak with that context; this is safer than issuing
     // GL calls in the new context.
