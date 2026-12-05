@@ -126,11 +126,11 @@ bool g_esp_player_enabled[kEspPlayerItemCount] = {};
 bool g_esp_monster_enabled[kEspMonsterItemCount] = {};
 bool g_minimap_enabled = false;
 bool g_minimap_settings_open = false;
-float g_minimap_pos_x = 80.0f;
-float g_minimap_pos_y = 40.0f;
-float g_minimap_width = 300.0f;
-float g_minimap_height = 300.0f;
-float g_minimap_icon_size = 38.0f;
+float g_minimap_pos_x = 0.0f;
+float g_minimap_pos_y = 0.0f;
+float g_minimap_width = 310.0f;
+float g_minimap_height = 310.0f;
+float g_minimap_icon_size = 10.0f;
 bool g_draft_info_enabled = false;
 
 std::mutex g_rect_mutex;
@@ -944,7 +944,7 @@ void draw_minimap_settings_window() {
                            std::max(50.0f, display.y), "%.0f");
         ImGui::SliderFloat("Hero Icon Size", &g_minimap_icon_size, 8.0f,
                            80.0f, "%.0f");
-        ImGui::TextDisabled("Settings are saved in memory for this session.");
+        ImGui::TextDisabled("Default: X 0 | Y 0 | Width 310 | Height 310 | Icon 10");
     }
     ImGui::End();
 
