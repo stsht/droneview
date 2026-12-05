@@ -729,10 +729,6 @@ void render() {
         const char* name = !entity.hero_name.empty()
                                ? entity.hero_name.c_str()
                                : entity.role_name.c_str();
-        draw_name(draw,
-                  ImVec2(center.x + radius + kIconGap,
-                         center.y - font_size * 0.5f),
-                  name, IM_COL32(255, 255, 255, 245));
     }
 }
 
