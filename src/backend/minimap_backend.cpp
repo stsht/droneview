@@ -9,11 +9,11 @@ namespace {
 
 std::atomic<bool> g_enabled{false};
 
-float g_pos_x = 80.0f;
-float g_pos_y = 40.0f;
-float g_width = 300.0f;
-float g_height = 300.0f;
-float g_icon_size = 38.0f;
+float g_pos_x = 0.0f;
+float g_pos_y = 0.0f;
+float g_width = 310.0f;
+float g_height = 310.0f;
+float g_icon_size = 10.0f;
 
 float safe_value(float value, float fallback) {
     return std::isfinite(value) ? value : fallback;
