@@ -1474,6 +1474,8 @@ void reset_for_context_loss() {
         enabled = false;
     }
     g_minimap_enabled = false;
+    g_minimap_settings_open = false;
+    g_minimap_settings_rect_valid = false;
     g_draft_info_enabled = false;
     g_control_menu_active.store(false, std::memory_order_relaxed);
     g_control_menu_index = 0;
