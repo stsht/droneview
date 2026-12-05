@@ -552,16 +552,6 @@ bool draw_hero_icon_slot(ImDrawList* draw, int slot, const ImVec2& center,
     return true;
 }
 
-void draw_name(ImDrawList* draw, const ImVec2& pos, const char* text,
-               ImU32 color) {
-    if (text == nullptr || *text == '\0') {
-        return;
-    }
-    draw->AddText(ImVec2(pos.x + 1.0f, pos.y + 1.0f),
-                  IM_COL32(0, 0, 0, 220), text);
-    draw->AddText(pos, color, text);
-}
-
 }  // namespace
 
 void shutdown() {
@@ -709,26 +699,10 @@ void render() {
 
         draw->AddCircleFilled(center, radius + 2.0f,
                               IM_COL32(20, 24, 32, 220));
-        if (!draw_hero_icon_slot(draw, slot, center, kIconSize, radius)) {
-            const char* label = !entity.hero_name.empty()
-                                    ? entity.hero_name.c_str()
-                                    : entity.role_name.c_str();
-            if (label != nullptr && *label != '\0') {
-                char initial[2] = {label[0], '\0'};
-                const ImVec2 text_size = ImGui::CalcTextSize(initial);
-                draw->AddText(
-                    ImVec2(center.x - text_size.x * 0.5f,
-                           center.y - text_size.y * 0.5f),
-                    color, initial);
-            }
-        }
+        // Draw only the portrait and its outline. Never render player/hero
+        // names or fallback initials in the ESP overlay.
+        (void)draw_hero_icon_slot(draw, slot, center, kIconSize, radius);
         draw->AddCircle(center, radius + 1.0f, color, 0, 1.5f);
-
-        // Name to the right of the portrait (esp_hero.jpg style). Prefer the
-        // hero name and fall back to the player role name.
-        const char* name = !entity.hero_name.empty()
-                               ? entity.hero_name.c_str()
-                               : entity.role_name.c_str();
     }
 }
 
