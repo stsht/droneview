@@ -75,6 +75,7 @@ float g_pos_y = 0.0f;
 float g_width = 310.0f;
 float g_height = 310.0f;
 float g_icon_size = 10.0f;
+bool g_flip = false;
 
 thread_local void* t_il2cpp_thread = nullptr;
 thread_local bool t_attach_warned = false;
@@ -339,7 +340,13 @@ ImVec2 coordinate_map(const Vec3& position) {
     const float scale_y = -((position.x * w) + (position.z * h)) / h;
     const float px = x + scale_x * kMapScaleX + center_map.x + 2.5f;
     const float py = y + scale_y * kMapScaleY + center_map.y + 2.5f;
-    return ImVec2(std::clamp(px, x, x + w), std::clamp(py, y, y + h));
+    const float clamped_x = std::clamp(px, x, x + w);
+    const float clamped_y = std::clamp(py, y, y + h);
+    if (g_flip) {
+        return ImVec2(x + w - (clamped_x - x),
+                      y + h - (clamped_y - y));
+    }
+    return ImVec2(clamped_x, clamped_y);
 }
 
 }  // namespace
@@ -360,6 +367,10 @@ void set_size(float width, float height) {
 
 void set_icon_size(float size) {
     if (std::isfinite(size)) g_icon_size = std::clamp(size, 8.0f, 80.0f);
+}
+
+void set_flip(bool enabled) {
+    g_flip = enabled;
 }
 
 void render() {
