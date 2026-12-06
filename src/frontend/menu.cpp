@@ -41,10 +41,10 @@ struct TouchEvent {
 
 std::atomic<bool> g_initialized{false};
 bool g_enabled = false;
-constexpr int kFovPresetCount = 1;
+constexpr int kFovPresetCount = 2;
 constexpr int kNoFovPreset = -1;
 int g_fov_index = kNoFovPreset;
-constexpr float kFovPresets[kFovPresetCount] = {63.0f};
+constexpr float kFovPresets[kFovPresetCount] = {43.0f, 63.0f};
 float g_ui_scale = 1.4f;
 float g_font_scale = 1.0f;
 constexpr float kFontPixelSize = 18.0f;
@@ -62,7 +62,7 @@ constexpr float kUnixModLogoDisplayHeight = 34.0f;
 constexpr int kMainMenuItemCount = 1;
 constexpr int kEspPlayerItemCount = 10;
 constexpr int kEspMonsterItemCount = 5;
-bool g_collapsed = false;
+bool g_collapsed = true;
 bool g_restore_position = false;
 float g_restore_x = 0.0f;
 float g_restore_y = 0.0f;
@@ -125,6 +125,7 @@ int g_esp_menu_tab = 0;
 bool g_esp_player_enabled[kEspPlayerItemCount] = {};
 bool g_esp_monster_enabled[kEspMonsterItemCount] = {};
 bool g_minimap_enabled = false;
+bool g_quick_menu_open = false;
 bool g_minimap_settings_open = false;
 float g_minimap_pos_x = 0.0f;
 float g_minimap_pos_y = 0.0f;
@@ -379,6 +380,7 @@ void minimize_overlay() {
     g_icon_x = std::max(0.0f, std::min(pos.x, display.x - kIconDisplaySize));
     g_icon_y = std::max(0.0f, std::min(pos.y, display.y - kIconDisplaySize));
     g_icon_position_valid = true;
+    g_quick_menu_open = false;
     g_collapsed = true;
 }
 
@@ -412,6 +414,7 @@ void switch_to_main_menu() {
     g_esp_menu_active.store(false, std::memory_order_relaxed);
     g_control_menu_index = 0;
     g_control_menu_status.clear();
+    g_quick_menu_open = false;
     g_main_menu_active.store(true, std::memory_order_relaxed);
 }
 
@@ -445,7 +448,7 @@ void activate_control_menu_item(int index) {
                 g_enabled ? "Drone View ON" : "Drone View OFF";
             break;
         case 1:
-            g_fov_index = 0;
+            g_fov_index = 1;
             g_control_menu_status = "FOV set to 63";
             break;
         case 4:
@@ -468,13 +471,18 @@ void activate_main_menu_item(int index) {
         return;
     }
 
-    // One eye toggle controls Drone View, FOV 63, Line ESP, and Hero ESP.
+    // The floating eye is the master toggle for all battlefield overlays.
     const bool enable = !(g_enabled && g_esp_player_enabled[0] &&
-                          g_esp_player_enabled[1] && g_fov_index == 0);
+                          g_esp_player_enabled[1] && g_minimap_enabled);
     g_enabled = enable;
     g_esp_player_enabled[0] = enable;
     g_esp_player_enabled[1] = enable;
-    g_fov_index = enable ? 0 : kNoFovPreset;
+    g_minimap_enabled = enable;
+    if (!enable) {
+        g_fov_index = kNoFovPreset;
+    } else if (!control_menu_fov_selected()) {
+        g_fov_index = 1;  // Default FOV when enabling from the eye icon.
+    }
     g_main_menu_status.clear();
 }
 
@@ -900,23 +908,61 @@ void draw_esp_menu() {
 
 }
 
+void draw_quick_menu() {
+    const float button_gap = ImGui::GetStyle().ItemSpacing.x;
+    const float button_width =
+        (ImGui::GetContentRegionAvail().x - button_gap) * 0.5f;
+
+    if (ImGui::Button("FOV 43", ImVec2(button_width, 0.0f))) {
+        g_fov_index = 0;
+        g_enabled = true;
+        g_quick_menu_open = false;
+        minimize_overlay();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("FOV 63", ImVec2(button_width, 0.0f))) {
+        g_fov_index = 1;
+        g_enabled = true;
+        g_quick_menu_open = false;
+        minimize_overlay();
+    }
+
+    if (ImGui::Button("MM 1", ImVec2(button_width, 0.0f))) {
+        g_minimap_pos_x = 0.0f;
+        g_minimap_pos_y = 0.0f;
+        g_minimap_width = 310.0f;
+        g_minimap_height = 310.0f;
+        g_quick_menu_open = false;
+        minimize_overlay();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("MM 2", ImVec2(button_width, 0.0f))) {
+        g_minimap_pos_x = 90.0f;
+        g_minimap_pos_y = 90.0f;
+        g_minimap_width = 210.0f;
+        g_minimap_height = 210.0f;
+        g_quick_menu_open = false;
+        minimize_overlay();
+    }
+
+    if (ImGui::Button("MM Set", ImVec2(-1.0f, 0.0f))) {
+        g_minimap_settings_open = true;
+    }
+}
+
 void draw_main_menu() {
     const bool enabled = g_enabled && g_esp_player_enabled[0] &&
-                         g_esp_player_enabled[1] && g_fov_index == 0;
+                         g_esp_player_enabled[1] && g_minimap_enabled;
     ImGui::Spacing();
     ImGui::TextColored(enabled ? ImVec4(0.22f, 1.0f, 0.08f, 1.0f)
                                : ImVec4(0.96f, 0.96f, 0.96f, 1.0f),
-                       "Drone View + FOV 63 + Line + Hero: %s",
+                       "Drone View + Line + Hero + MiniMap: %s",
                        enabled ? "ON" : "OFF");
-    ImGui::TextWrapped("Tap the floating eye icon to toggle all features. "
-                       "Long-press it to reopen this menu; drag to move it.");
+    ImGui::TextWrapped("Tap the floating eye icon to toggle all overlays. "
+                       "Long-press it for quick settings; drag to move it.");
     ImGui::Spacing();
     if (ImGui::Button(g_minimap_enabled ? "Minimap: ON" : "Minimap: OFF")) {
         g_minimap_enabled = !g_minimap_enabled;
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Minimap Settings")) {
-        g_minimap_settings_open = true;
     }
 }
 
@@ -928,7 +974,7 @@ void draw_minimap_settings_window() {
     }
 
     ImGui::SetNextWindowSize(ImVec2(430.0f, 0.0f), ImGuiCond_FirstUseEver);
-    if (ImGui::Begin("Minimap Settings", &g_minimap_settings_open,
+    if (ImGui::Begin("MM Set", &g_minimap_settings_open,
                      ImGuiWindowFlags_AlwaysAutoResize)) {
         record_minimap_settings_rect();
         const ImVec2 display = ImGui::GetIO().DisplaySize;
@@ -1000,7 +1046,7 @@ void draw_menu() {
                                   icon_min.y + kIconDisplaySize);
             const bool features_enabled =
                 g_enabled && g_esp_player_enabled[0] &&
-                g_esp_player_enabled[1] && g_fov_index == 0;
+                g_esp_player_enabled[1] && g_minimap_enabled;
             const ImU32 icon_tint = features_enabled
                                         ? IM_COL32(57, 255, 20, 255)
                                         : IM_COL32(245, 245, 245, 255);
@@ -1036,6 +1082,7 @@ void draw_menu() {
                     std::chrono::steady_clock::now() - g_icon_press_time >=
                         std::chrono::milliseconds(650)) {
                     g_icon_long_press_opened = true;
+                    g_quick_menu_open = true;
                     g_collapsed = false;
                     g_restore_position = true;
                     g_restore_x = g_icon_x;
@@ -1095,15 +1142,16 @@ void draw_menu() {
 
     record_menu_rect();
 
-    // Custom title bar: ▼ minimizes. The rest of the title row is the drag
-    // handle because NoTitleBar disables the default one.
+    // The entire title strip is a minimize target; dragging still moves the panel.
     const bool toggle = ImGui::ArrowButton("##droneview_toggle", ImGuiDir_Down);
     ImGui::SameLine();
 
     const float title_width = ImGui::GetContentRegionAvail().x;
+    bool title_clicked = false;
     if (title_width > 0.0f) {
-        ImGui::InvisibleButton("##droneview_drag",
+        ImGui::InvisibleButton("##droneview_title_minimize",
                                ImVec2(title_width, ImGui::GetFrameHeight()));
+        title_clicked = ImGui::IsItemClicked(ImGuiMouseButton_Left);
         if (ImGui::IsItemActive() &&
             ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
             const ImVec2 pos = ImGui::GetWindowPos();
@@ -1112,14 +1160,16 @@ void draw_menu() {
         }
     }
 
-    if (toggle) {
+    if (toggle || title_clicked) {
         minimize_overlay();
     }
 
     if (!g_collapsed) {
         ImGui::Separator();
 
-        if (g_main_menu_active.load(std::memory_order_relaxed)) {
+        if (g_quick_menu_open) {
+            draw_quick_menu();
+        } else if (g_main_menu_active.load(std::memory_order_relaxed)) {
             draw_main_menu();
         } else if (g_control_menu_active.load(std::memory_order_relaxed)) {
             draw_control_menu();

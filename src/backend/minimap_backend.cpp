@@ -34,6 +34,7 @@ constexpr float kMapScaleX = 2.9f;
 constexpr float kMapScaleY = 2.9f;
 constexpr float kMapCenterX = 2.0f;
 constexpr float kMapCenterY = 2.0f;
+constexpr float kPi = 3.14159265358979323846f;
 
 struct Vec3 { float x, y, z; };
 
@@ -320,8 +321,8 @@ void draw_hero(ImDrawList* draw, int slot, const ImVec2& center, float size,
             ? IM_COL32(80, 230, 110, 245)
             : (fraction > 0.25f ? IM_COL32(255, 190, 60, 245)
                                 : IM_COL32(255, 70, 70, 245));
-        draw->PathArcTo(center, radius + 3.0f, -IM_PI * 0.5f,
-                        -IM_PI * 0.5f + IM_PI * 2.0f * fraction, 32);
+        draw->PathArcTo(center, radius + 3.0f, -kPi * 0.5f,
+                        -kPi * 0.5f + kPi * 2.0f * fraction, 32);
         draw->PathStroke(health, ImDrawFlags_None, 2.0f);
     }
 }
