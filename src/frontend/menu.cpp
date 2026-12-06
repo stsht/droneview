@@ -909,23 +909,25 @@ void draw_esp_menu() {
 }
 
 void draw_quick_menu() {
-    ImGui::Spacing();
-    ImGui::TextUnformatted("Quick Settings");
-    ImGui::Separator();
+    const float button_gap = ImGui::GetStyle().ItemSpacing.x;
+    const float button_width =
+        (ImGui::GetContentRegionAvail().x - button_gap) * 0.5f;
 
-    if (ImGui::Button("FOV 43", ImVec2(-1.0f, 0.0f))) {
+    if (ImGui::Button("FOV 43", ImVec2(button_width, 0.0f))) {
         g_fov_index = 0;
         g_enabled = true;
         g_quick_menu_open = false;
         minimize_overlay();
     }
-    if (ImGui::Button("FOV 63", ImVec2(-1.0f, 0.0f))) {
+    ImGui::SameLine();
+    if (ImGui::Button("FOV 63", ImVec2(button_width, 0.0f))) {
         g_fov_index = 1;
         g_enabled = true;
         g_quick_menu_open = false;
         minimize_overlay();
     }
-    if (ImGui::Button("MiniMap 1", ImVec2(-1.0f, 0.0f))) {
+
+    if (ImGui::Button("MM 1", ImVec2(button_width, 0.0f))) {
         g_minimap_pos_x = 0.0f;
         g_minimap_pos_y = 0.0f;
         g_minimap_width = 310.0f;
@@ -933,7 +935,8 @@ void draw_quick_menu() {
         g_quick_menu_open = false;
         minimize_overlay();
     }
-    if (ImGui::Button("MiniMap 2", ImVec2(-1.0f, 0.0f))) {
+    ImGui::SameLine();
+    if (ImGui::Button("MM 2", ImVec2(button_width, 0.0f))) {
         g_minimap_pos_x = 90.0f;
         g_minimap_pos_y = 90.0f;
         g_minimap_width = 210.0f;
@@ -941,15 +944,9 @@ void draw_quick_menu() {
         g_quick_menu_open = false;
         minimize_overlay();
     }
+
     if (ImGui::Button("MM Set", ImVec2(-1.0f, 0.0f))) {
         g_minimap_settings_open = true;
-    }
-
-    ImGui::Spacing();
-    ImGui::TextDisabled("Tap an option to apply; Back closes this menu.");
-    if (ImGui::Button("Back", ImVec2(-1.0f, 0.0f))) {
-        g_quick_menu_open = false;
-        minimize_overlay();
     }
 }
 
@@ -1145,15 +1142,16 @@ void draw_menu() {
 
     record_menu_rect();
 
-    // Custom title bar: ▼ minimizes. The rest of the title row is the drag
-    // handle because NoTitleBar disables the default one.
+    // The entire title strip is a minimize target; dragging still moves the panel.
     const bool toggle = ImGui::ArrowButton("##droneview_toggle", ImGuiDir_Down);
     ImGui::SameLine();
 
     const float title_width = ImGui::GetContentRegionAvail().x;
+    bool title_clicked = false;
     if (title_width > 0.0f) {
-        ImGui::InvisibleButton("##droneview_drag",
+        ImGui::InvisibleButton("##droneview_title_minimize",
                                ImVec2(title_width, ImGui::GetFrameHeight()));
+        title_clicked = ImGui::IsItemClicked(ImGuiMouseButton_Left);
         if (ImGui::IsItemActive() &&
             ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
             const ImVec2 pos = ImGui::GetWindowPos();
@@ -1162,7 +1160,7 @@ void draw_menu() {
         }
     }
 
-    if (toggle) {
+    if (toggle || title_clicked) {
         minimize_overlay();
     }
 
