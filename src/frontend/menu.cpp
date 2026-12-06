@@ -380,6 +380,7 @@ void minimize_overlay() {
     g_icon_x = std::max(0.0f, std::min(pos.x, display.x - kIconDisplaySize));
     g_icon_y = std::max(0.0f, std::min(pos.y, display.y - kIconDisplaySize));
     g_icon_position_valid = true;
+    g_quick_menu_open = false;
     g_collapsed = true;
 }
 
@@ -956,8 +957,8 @@ void draw_main_menu() {
                                : ImVec4(0.96f, 0.96f, 0.96f, 1.0f),
                        "Drone View + Line + Hero + MiniMap: %s",
                        enabled ? "ON" : "OFF");
-    ImGui::TextWrapped("Tap the floating eye icon to toggle all features. "
-                       "Long-press it to reopen this menu; drag to move it.");
+    ImGui::TextWrapped("Tap the floating eye icon to toggle all overlays. "
+                       "Long-press it for quick settings; drag to move it.");
     ImGui::Spacing();
     if (ImGui::Button(g_minimap_enabled ? "Minimap: ON" : "Minimap: OFF")) {
         g_minimap_enabled = !g_minimap_enabled;
