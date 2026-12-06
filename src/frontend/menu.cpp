@@ -126,6 +126,7 @@ int g_esp_menu_tab = 0;
 bool g_esp_player_enabled[kEspPlayerItemCount] = {};
 bool g_esp_monster_enabled[kEspMonsterItemCount] = {};
 bool g_minimap_enabled = false;
+bool g_minimap_flip = false;
 bool g_quick_menu_open = false;
 bool g_minimap_settings_open = false;
 float g_minimap_pos_x = 0.0f;
@@ -946,8 +947,15 @@ void draw_quick_menu() {
         minimize_overlay();
     }
 
-    if (ImGui::Button("MM Set", ImVec2(-1.0f, 0.0f))) {
+    const float action_width =
+        (ImGui::GetContentRegionAvail().x - button_gap) * 0.5f;
+    if (ImGui::Button("MM Set", ImVec2(action_width, 0.0f))) {
         g_minimap_settings_open = true;
+    }
+    ImGui::SameLine();
+    if (ImGui::Button(g_minimap_flip ? "Flip: ON" : "Flip: OFF",
+                      ImVec2(action_width, 0.0f))) {
+        g_minimap_flip = !g_minimap_flip;
     }
 }
 
@@ -1444,6 +1452,7 @@ void frame() {
     dv::minimap::set_position(g_minimap_pos_x, g_minimap_pos_y);
     dv::minimap::set_size(g_minimap_width, g_minimap_height);
     dv::minimap::set_icon_size(g_minimap_icon_size);
+    dv::minimap::set_flip(g_minimap_flip);
     dv::minimap::render();
     ImGui::Render();
     g_text_input_wanted.store(io.WantTextInput, std::memory_order_relaxed);
