@@ -62,7 +62,7 @@ constexpr float kUnixModLogoDisplayHeight = 34.0f;
 constexpr int kMainMenuItemCount = 1;
 constexpr int kEspPlayerItemCount = 10;
 constexpr int kEspMonsterItemCount = 5;
-bool g_collapsed = false;
+bool g_collapsed = true;
 bool g_restore_position = false;
 float g_restore_x = 0.0f;
 float g_restore_y = 0.0f;
@@ -941,8 +941,12 @@ void draw_quick_menu() {
         g_quick_menu_open = false;
         minimize_overlay();
     }
+    if (ImGui::Button("MM Set", ImVec2(-1.0f, 0.0f))) {
+        g_minimap_settings_open = true;
+    }
 
     ImGui::Spacing();
+    ImGui::TextDisabled("Tap an option to apply; Back closes this menu.");
     if (ImGui::Button("Back", ImVec2(-1.0f, 0.0f))) {
         g_quick_menu_open = false;
         minimize_overlay();
@@ -962,10 +966,6 @@ void draw_main_menu() {
     ImGui::Spacing();
     if (ImGui::Button(g_minimap_enabled ? "Minimap: ON" : "Minimap: OFF")) {
         g_minimap_enabled = !g_minimap_enabled;
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("MM Set")) {
-        g_minimap_settings_open = true;
     }
 }
 
