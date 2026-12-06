@@ -37,6 +37,7 @@ app::uptr g_legacy_target = 0;
 using InjectEventFn = jboolean (*)(JNIEnv*, jobject, jobject);
 InjectEventFn g_original = nullptr;
 std::atomic<int> g_event_logs{0};
+std::atomic<int> g_move_event_logs{0};
 std::atomic<bool> g_swallow_touch{false};
 
 bool feed_motion(JNIEnv* env, jobject thiz, jobject event) {
@@ -133,6 +134,13 @@ bool feed_motion(JNIEnv* env, jobject thiz, jobject event) {
         app::platform::log_info(
             "droneview", "touch action=%d x=%.1f,%.1f view=%dx%d menu=%.1f,%.1f consumed=%d",
             action_code, raw_x, raw_y, view_w, view_h, x, y, consumed ? 1 : 0);
+    }
+    if (action_code == 2 && g_move_event_logs.fetch_add(1) < 96) {
+        app::platform::log_info(
+            "droneview",
+            "touch MOVE x=%.1f,%.1f scaled=%.1f,%.1f view=%dx%d swallowed=%d queued=%d",
+            raw_x, raw_y, x, y, view_w, view_h,
+            g_swallow_touch.load() ? 1 : 0, consumed ? 1 : 0);
     }
     env->DeleteLocalRef(event_class);
     return consumed;
