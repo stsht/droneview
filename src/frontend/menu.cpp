@@ -1103,12 +1103,12 @@ void draw_menu() {
                                          4.0f);
                     }
                     if (held >= kIconLongPressDuration) {
-                    g_icon_long_press_opened = true;
-                    g_quick_menu_open = true;
-                    g_collapsed = false;
-                    g_restore_position = true;
-                    g_restore_x = g_icon_x;
-                    g_restore_y = g_icon_y;
+                        g_icon_long_press_opened = true;
+                        g_quick_menu_open = true;
+                        g_collapsed = false;
+                        g_restore_position = true;
+                        g_restore_x = g_icon_x;
+                        g_restore_y = g_icon_y;
                     }
                 }
                 if (g_icon_drag_moved) {
