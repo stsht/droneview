@@ -57,6 +57,7 @@ constexpr float kConsoleWidth = 600.0f;
 constexpr float kConsoleLogHeight = 220.0f;
 constexpr float kIconDisplaySize = 64.0f;
 constexpr float kIconDragThreshold = 4.0f;
+constexpr auto kIconLongPressDuration = std::chrono::milliseconds(450);
 constexpr float kUnixModLogoDisplayWidth = 142.0f;
 constexpr float kUnixModLogoDisplayHeight = 34.0f;
 constexpr int kMainMenuItemCount = 1;
@@ -1078,15 +1079,37 @@ void draw_menu() {
                      std::fabs(dy) > kIconDragThreshold)) {
                     g_icon_drag_moved = true;
                 }
-                if (!g_icon_drag_moved && !g_icon_long_press_opened &&
-                    std::chrono::steady_clock::now() - g_icon_press_time >=
-                        std::chrono::milliseconds(650)) {
-                    g_icon_long_press_opened = true;
-                    g_quick_menu_open = true;
-                    g_collapsed = false;
-                    g_restore_position = true;
-                    g_restore_x = g_icon_x;
-                    g_restore_y = g_icon_y;
+                if (!g_icon_drag_moved && !g_icon_long_press_opened) {
+                    const auto held = std::chrono::steady_clock::now() -
+                                      g_icon_press_time;
+                    const float progress = std::max(
+                        0.0f, std::min(
+                                  1.0f,
+                                  std::chrono::duration<float>(
+                                      held).count() /
+                                      std::chrono::duration<float>(
+                                          kIconLongPressDuration).count()));
+                    const ImVec2 center(g_icon_x + kIconDisplaySize * 0.5f,
+                                        g_icon_y + kIconDisplaySize * 0.5f);
+                    ImDrawList* draw = ImGui::GetWindowDrawList();
+                    draw->AddCircle(center, kIconDisplaySize * 0.5f + 3.0f,
+                                    IM_COL32(255, 255, 255, 90), 48, 2.5f);
+                    if (progress > 0.0f) {
+                        draw->PathArcTo(
+                            center, kIconDisplaySize * 0.5f + 3.0f,
+                            -1.57079632679f,
+                            -1.57079632679f + 6.28318530718f * progress, 32);
+                        draw->PathStroke(IM_COL32(57, 255, 20, 255), false,
+                                         4.0f);
+                    }
+                    if (held >= kIconLongPressDuration) {
+                        g_icon_long_press_opened = true;
+                        g_quick_menu_open = true;
+                        g_collapsed = false;
+                        g_restore_position = true;
+                        g_restore_x = g_icon_x;
+                        g_restore_y = g_icon_y;
+                    }
                 }
                 if (g_icon_drag_moved) {
                     g_icon_x = g_icon_window_start_x + dx;
@@ -1142,16 +1165,14 @@ void draw_menu() {
 
     record_menu_rect();
 
-    // The entire title strip is a minimize target; dragging still moves the panel.
+    // Only the arrow minimizes; the title strip remains a drag handle.
     const bool toggle = ImGui::ArrowButton("##droneview_toggle", ImGuiDir_Down);
     ImGui::SameLine();
 
     const float title_width = ImGui::GetContentRegionAvail().x;
-    bool title_clicked = false;
     if (title_width > 0.0f) {
-        ImGui::InvisibleButton("##droneview_title_minimize",
+        ImGui::InvisibleButton("##droneview_title_drag",
                                ImVec2(title_width, ImGui::GetFrameHeight()));
-        title_clicked = ImGui::IsItemClicked(ImGuiMouseButton_Left);
         if (ImGui::IsItemActive() &&
             ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
             const ImVec2 pos = ImGui::GetWindowPos();
@@ -1160,7 +1181,7 @@ void draw_menu() {
         }
     }
 
-    if (toggle || title_clicked) {
+    if (toggle) {
         minimize_overlay();
     }
 
