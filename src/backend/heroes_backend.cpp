@@ -554,6 +554,16 @@ bool draw_hero_icon_slot(ImDrawList* draw, int slot, const ImVec2& center,
 
 }  // namespace
 
+int portrait_slot_for_name(const std::string& name) {
+    return hero_slot_for_name(name);
+}
+
+bool draw_portrait(ImDrawList* draw, int slot, float center_x, float center_y,
+                   float size, float rounding) {
+    return draw_hero_icon_slot(draw, slot, ImVec2(center_x, center_y), size,
+                               rounding);
+}
+
 void shutdown() {
     {
         std::lock_guard<std::mutex> lock(g_mutex);
