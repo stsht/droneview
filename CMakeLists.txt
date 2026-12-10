@@ -81,8 +81,6 @@ add_library(droneview SHARED
     src/backend/drone_backend.cpp
     src/backend/line_backend.cpp
     src/backend/heroes_backend.cpp
-    src/backend/health_backend.cpp
-    src/backend/alert_backend.cpp
     src/backend/cdskill_backend.cpp
     src/backend/cdspell_backend.cpp
     src/backend/minimap_backend.cpp
