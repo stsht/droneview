@@ -18,6 +18,10 @@
 #include "droneview/backend.h"
 #include "droneview/line_backend.h"
 #include "droneview/heroes_backend.h"
+#include "droneview/health_backend.h"
+#include "droneview/alert_backend.h"
+#include "droneview/cdskill_backend.h"
+#include "droneview/cdspell_backend.h"
 #include "droneview/minimap_backend.h"
 
 #include "backend/soft_keyboard.h"
@@ -1448,6 +1452,17 @@ void frame() {
     dv::line::render();
     dv::heroes::set_heroes_enabled(g_esp_player_enabled[1]);
     dv::heroes::render();
+
+    const bool player_overlays_enabled =
+        g_enabled && g_esp_player_enabled[0] && g_esp_player_enabled[1];
+    dv::health::set_health_enabled(player_overlays_enabled);
+    dv::health::render();
+    dv::alert::set_alert_enabled(player_overlays_enabled);
+    dv::alert::render();
+    dv::cdskill::set_enabled(player_overlays_enabled);
+    dv::cdskill::render();
+    dv::cdspell::set_enabled(player_overlays_enabled);
+    dv::cdspell::render();
     dv::minimap::set_enabled(g_minimap_enabled);
     dv::minimap::set_position(g_minimap_pos_x, g_minimap_pos_y);
     dv::minimap::set_size(g_minimap_width, g_minimap_height);
@@ -1469,6 +1484,10 @@ void shutdown() {
         return;
     }
     dv::line::shutdown();
+    dv::alert::shutdown();
+    dv::cdskill::shutdown();
+    dv::cdspell::shutdown();
+    dv::health::shutdown();
     dv::heroes::shutdown();
     dv::minimap::shutdown();
     dv::soft_keyboard::destroy();
@@ -1530,6 +1549,10 @@ void reset_for_context_loss() {
         return;
     }
     dv::soft_keyboard::destroy();
+    dv::alert::shutdown();
+    dv::cdskill::shutdown();
+    dv::cdspell::shutdown();
+    dv::health::shutdown();
     dv::heroes::reset_for_context_loss();
     dv::minimap::reset_for_context_loss();
     // The old EGL context is gone, so GL deletion is invalid here. The
