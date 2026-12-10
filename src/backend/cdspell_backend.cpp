@@ -1184,7 +1184,9 @@ void render() {
         return;
     }
 
-    attach_current_thread();
+    if (!attach_current_thread()) {
+        return;
+    }
 
     SnapshotResult snapshot;
     {
