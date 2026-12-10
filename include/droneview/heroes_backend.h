@@ -2,6 +2,8 @@
 
 #include <string>
 
+struct ImDrawList;
+
 namespace dv::heroes {
 
 // Releases entity bindings, the hero head atlas texture, and disables the
@@ -21,6 +23,11 @@ std::string status();
 // ESP menu "Hero" toggle. Rendering is a no-op while disabled.
 void set_heroes_enabled(bool enabled);
 bool heroes_enabled();
+
+// Shared HeroHead atlas helpers used by player overlays.
+int portrait_slot_for_name(const std::string& name);
+bool draw_portrait(ImDrawList* draw, int slot, float center_x, float center_y,
+                   float size, float rounding);
 
 // Draws the Hero (icon + name) overlay for enemy heroes. Call once per frame
 // between ImGui::NewFrame() and ImGui::Render(); safe to call before the
