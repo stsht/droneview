@@ -940,9 +940,9 @@ void draw_quick_menu() {
     ImGui::SameLine();
     if (ImGui::Button("MM 2", ImVec2(button_width, 0.0f))) {
         g_minimap_pos_x = 90.0f;
-        g_minimap_pos_y = 90.0f;
-        g_minimap_width = 210.0f;
-        g_minimap_height = 210.0f;
+        g_minimap_pos_y = 0.0f;
+        g_minimap_width = 260.0f;
+        g_minimap_height = 260.0f;
         g_quick_menu_open = false;
         minimize_overlay();
     }
