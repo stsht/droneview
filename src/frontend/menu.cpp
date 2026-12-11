@@ -126,6 +126,7 @@ int g_esp_menu_tab = 0;
 bool g_esp_player_enabled[kEspPlayerItemCount] = {};
 bool g_esp_monster_enabled[kEspMonsterItemCount] = {};
 bool g_minimap_enabled = false;
+int g_minimap_mode = -1;  // -1 = OFF, 0 = MM1, 1 = MM2, 2 = MM3.
 bool g_minimap_flip = false;
 bool g_quick_menu_open = false;
 bool g_minimap_settings_open = false;
@@ -473,17 +474,41 @@ void activate_main_menu_item(int index) {
         return;
     }
 
-    // The floating eye is the master toggle for all battlefield overlays.
-    const bool enable = !(g_enabled && g_esp_player_enabled[0] &&
-                          g_esp_player_enabled[1] && g_minimap_enabled);
+    // Floating-eye short taps cycle OFF -> MM1 -> MM2 -> MM3 -> OFF.
+    g_minimap_mode = (g_minimap_mode + 1) % 4;
+    const bool enable = g_minimap_mode >= 0 && g_minimap_mode <= 2;
     g_enabled = enable;
     g_esp_player_enabled[0] = enable;
     g_esp_player_enabled[1] = enable;
     g_minimap_enabled = enable;
+
     if (!enable) {
+        g_minimap_mode = -1;
         g_fov_index = kNoFovPreset;
-    } else if (!control_menu_fov_selected()) {
-        g_fov_index = 1;  // Default FOV when enabling from the eye icon.
+    } else {
+        switch (g_minimap_mode) {
+            case 0:  // MM1
+                g_minimap_pos_x = 0.0f;
+                g_minimap_pos_y = 0.0f;
+                g_minimap_width = 310.0f;
+                g_minimap_height = 310.0f;
+                g_fov_index = 1;  // FOV 63
+                break;
+            case 1:  // MM2
+                g_minimap_pos_x = 90.0f;
+                g_minimap_pos_y = 0.0f;
+                g_minimap_width = 260.0f;
+                g_minimap_height = 260.0f;
+                g_fov_index = 0;  // FOV 43
+                break;
+            case 2:  // MM3
+                g_minimap_pos_x = 83.0f;
+                g_minimap_pos_y = 0.0f;
+                g_minimap_width = 241.0f;
+                g_minimap_height = 241.0f;
+                g_fov_index = 0;  // FOV 43
+                break;
+        }
     }
     g_main_menu_status.clear();
 }
@@ -911,44 +936,9 @@ void draw_esp_menu() {
 }
 
 void draw_quick_menu() {
-    const float button_gap = ImGui::GetStyle().ItemSpacing.x;
-    const float button_width =
-        (ImGui::GetContentRegionAvail().x - button_gap) * 0.5f;
-
-    if (ImGui::Button("FOV 43", ImVec2(button_width, 0.0f))) {
-        g_fov_index = 0;
-        g_enabled = true;
-        g_quick_menu_open = false;
-        minimize_overlay();
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("FOV 63", ImVec2(button_width, 0.0f))) {
-        g_fov_index = 1;
-        g_enabled = true;
-        g_quick_menu_open = false;
-        minimize_overlay();
-    }
-
-    if (ImGui::Button("MM 1", ImVec2(button_width, 0.0f))) {
-        g_minimap_pos_x = 0.0f;
-        g_minimap_pos_y = 0.0f;
-        g_minimap_width = 310.0f;
-        g_minimap_height = 310.0f;
-        g_quick_menu_open = false;
-        minimize_overlay();
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("MM 2", ImVec2(button_width, 0.0f))) {
-        g_minimap_pos_x = 90.0f;
-        g_minimap_pos_y = 0.0f;
-        g_minimap_width = 260.0f;
-        g_minimap_height = 260.0f;
-        g_quick_menu_open = false;
-        minimize_overlay();
-    }
-
     const float action_width =
-        (ImGui::GetContentRegionAvail().x - button_gap) * 0.5f;
+        (ImGui::GetContentRegionAvail().x -
+         ImGui::GetStyle().ItemSpacing.x) * 0.5f;
     if (ImGui::Button("MM Set", ImVec2(action_width, 0.0f))) {
         g_minimap_settings_open = true;
     }
@@ -958,7 +948,6 @@ void draw_quick_menu() {
         g_minimap_flip = !g_minimap_flip;
     }
 }
-
 void draw_main_menu() {
     const bool enabled = g_enabled && g_esp_player_enabled[0] &&
                          g_esp_player_enabled[1] && g_minimap_enabled;
