@@ -57,7 +57,7 @@ constexpr float kConsoleWidth = 600.0f;
 constexpr float kConsoleLogHeight = 220.0f;
 constexpr float kIconDisplaySize = 64.0f;
 constexpr float kIconDragThreshold = 4.0f;
-constexpr auto kIconLongPressDuration = std::chrono::milliseconds(450);
+constexpr auto kIconLongPressDuration = std::chrono::milliseconds(300);
 constexpr float kUnixModLogoDisplayWidth = 142.0f;
 constexpr float kUnixModLogoDisplayHeight = 34.0f;
 constexpr int kMainMenuItemCount = 1;
@@ -1391,7 +1391,10 @@ bool initialize(const char* ini_filename, const char* log_filename) {
         });
     g_console->System().Log(csys::INFO)
         << "UnixMod menu ready. Type 'help' for commands." << csys::endl;
-    // Start with the main menu as the primary interface.
+    // Start expanded so the floating eye's drag interaction is initialized
+    // before the user minimizes the menu.
+    g_collapsed = false;
+    g_quick_menu_open = false;
     switch_to_main_menu();
 
     g_initialized.store(true, std::memory_order_release);
