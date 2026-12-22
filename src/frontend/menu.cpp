@@ -1162,8 +1162,8 @@ void draw_menu() {
 
     record_menu_rect();
 
-    // Only the arrow minimizes; the title strip remains a drag handle.
-    const bool toggle = ImGui::ArrowButton("##droneview_toggle", ImGuiDir_Down);
+    // The explicit close button minimizes the expanded menu back to the floating eye.
+    const bool toggle = ImGui::Button("X");
     ImGui::SameLine();
 
     const float title_width = ImGui::GetContentRegionAvail().x;
