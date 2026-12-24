@@ -69,7 +69,7 @@ The workflow uploads `libcstatic.so` and its unstripped copy as an artifact.
 
 ## How to Install
 
-1. This mod supports MLBB v2.2.23 and v2.2.16.
+1. This mod supports MLBB v2.2.23 and newer (>= 2.2.23).
 2. Download latest Release APK from the [latest Release](https://github.com/anggorodhanumurti/droneview/releases/latest) page.
 3. Extract and Install Apk inside those zip files
 4. Clone MLBB and Launch MLBB from inside Meta+ Evolution Space
