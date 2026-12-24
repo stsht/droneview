@@ -10,7 +10,7 @@ namespace dv::initial_check {
 
 namespace {
 
-constexpr std::string_view kSupportedVersions[] = {"2.2.23", "2.2.16"};
+constexpr int kMinimumVersion[] = {2, 2, 23};
 
 // MLBB exposes the native IL2CPP runtime through these libraries. They appear
 // in this order during startup; any one of them means the game has begun
@@ -20,6 +20,79 @@ const char* const kGameLibraries[] = {
     "libcsharp.so",
     "liblogic.so",
 };
+
+bool parse_version_component(std::string_view version, std::size_t* position,
+                             int* value) {
+    if (position == nullptr || value == nullptr || *position >= version.size()) {
+        return false;
+    }
+
+    int parsed = 0;
+    std::size_t digits = 0;
+    while (*position < version.size()) {
+        const char ch = version[*position];
+        if (ch < '0' || ch > '9') {
+            break;
+        }
+        const int digit = ch - '0';
+        if (parsed > (INT_MAX - digit) / 10) {
+            return false;
+        }
+        parsed = parsed * 10 + digit;
+        ++(*position);
+        ++digits;
+    }
+
+    if (digits == 0) {
+        return false;
+    }
+    *value = parsed;
+    return true;
+}
+
+bool parse_version(std::string_view version, int out[3]) {
+    if (version.empty() || out == nullptr) {
+        return false;
+    }
+
+    std::size_t position = 0;
+    for (int i = 0; i < 3; ++i) {
+        if (!parse_version_component(version, &position, &out[i])) {
+            return false;
+        }
+        if (i < 2) {
+            if (position >= version.size() || version[position] != '.') {
+                return false;
+            }
+            ++position;
+        }
+    }
+
+    if (position == version.size()) {
+        return true;
+    }
+
+    const char separator = version[position];
+    if (separator != '.' && separator != '-' && separator != '_' &&
+        separator != ' ') {
+        return false;
+    }
+    ++position;
+    if (position == version.size()) {
+        return false;
+    }
+
+    for (; position < version.size(); ++position) {
+        const char ch = version[position];
+        const bool alphanumeric =
+            (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'z') ||
+            (ch >= 'A' && ch <= 'Z');
+        if (!alphanumeric && ch != '.' && ch != '-' && ch != '_' && ch != ' ') {
+            return false;
+        }
+    }
+    return true;
+}
 
 #if APP_PLATFORM_ANDROID
 
@@ -226,28 +299,26 @@ bool any_game_library_loaded() {
 }
 
 bool is_supported_version(std::string_view version) {
-    for (const std::string_view supported : kSupportedVersions) {
-        if (version.size() < supported.size()) {
-            continue;
-        }
-        if (version.compare(0, supported.size(), supported) != 0) {
-            continue;
-        }
-        if (version.size() == supported.size()) {
+    int parsed[3] = {0, 0, 0};
+    if (!parse_version(version, parsed)) {
+        return false;
+    }
+
+    for (int i = 0; i < 3; ++i) {
+        if (parsed[i] > kMinimumVersion[i]) {
             return true;
         }
-        const char next = version[supported.size()];
-        if (next == '.' || next == '-' || next == '_' || next == ' ') {
-            return true;
+        if (parsed[i] < kMinimumVersion[i]) {
+            return false;
         }
     }
-    return false;
+    return true;
 }
 
 std::string unsupported_version_status(const std::string& version) {
     const std::string detected = version.empty() ? "unknown" : version;
-    return "Not Ready: " + detected +
-           " is not supported! please use MLBB v2.2.23 or v2.2.16";
+    return "Not Ready: MLBB " + detected +
+           " is below the minimum supported version 2.2.23";
 }
 
 Result run() {
