@@ -84,16 +84,25 @@ bool parse_version(std::string_view version, int out[3]) {
         return false;
     }
 
+    bool previous_separator = true;
     for (; position < version.size(); ++position) {
         const char ch = version[position];
         const bool alphanumeric =
             (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'z') ||
             (ch >= 'A' && ch <= 'Z');
-        if (!alphanumeric && ch != '.' && ch != '-' && ch != '_' && ch != ' ') {
+        if (alphanumeric) {
+            previous_separator = false;
+            continue;
+        }
+        const bool suffix_separator =
+            ch == '.' || ch == '-' || ch == '_' || ch == ' ';
+        if (!suffix_separator || previous_separator ||
+            position + 1 == version.size()) {
             return false;
         }
+        previous_separator = true;
     }
-    return true;
+    return !previous_separator;
 }
 
 #if APP_PLATFORM_ANDROID
