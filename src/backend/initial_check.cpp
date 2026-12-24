@@ -2,6 +2,8 @@
 
 #include "app/platform/platform.h"
 
+#include <climits>
+
 #if APP_PLATFORM_ANDROID
 #include <jni.h>
 #endif
