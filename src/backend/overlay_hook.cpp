@@ -30,19 +30,28 @@ std::atomic<int> g_ui_retry_frames{0};
 std::atomic<int> g_level{0};
 EGLContext g_ui_context = EGL_NO_CONTEXT;
 
+// Swap counter, used for frame pacing. The first kWarmupSwaps swaps are drawn
+// one frame in eight so a cold launch keeps its baseline cost, then the icon
+// settles at ~40 Hz and the expanded menu draws every frame.
+constexpr unsigned kWarmupSwaps = 360;
+std::atomic<unsigned> g_swap_seq{0};
+
 // Surface size is queried only when the surface handle changes or every
-// kResizeRefresh rendered frames. eglQuerySurface is a driver round trip and
-// must not run per frame.
+// kResizeRefresh rendered frames.
 constexpr unsigned kResizeRefresh = 90;
 EGLSurface g_cached_surface = EGL_NO_SURFACE;
 EGLint g_cached_w = 0;
 EGLint g_cached_h = 0;
 unsigned g_resize_tick = 0;
 
-// Full menu renders every frame; the bare icon is capped to roughly 40 Hz on a
-// 120 Hz panel.
-unsigned frame_stride(int level) {
-    return level >= 2 ? 1u : 3u;
+unsigned frame_stride(unsigned seq, int level) {
+    if (seq < kWarmupSwaps) {
+        return 8u;
+    }
+    if (level >= 2 || dv::frontend::menu_expanded()) {
+        return 1u;
+    }
+    return 3u;
 }
 
 void update_surface_size(EGLDisplay display, EGLSurface surface) {
@@ -127,8 +136,10 @@ EGLBoolean overlay_swap(EGLDisplay display, EGLSurface surface) {
     if (level <= 0 || g_disabled.load(std::memory_order_relaxed)) {
         return original(display, surface);
     }
-    static std::atomic<unsigned> phase{0};
-    if (phase.fetch_add(1, std::memory_order_relaxed) % frame_stride(level) != 0u) {
+
+    const unsigned seq = g_swap_seq.fetch_add(1, std::memory_order_relaxed);
+    const unsigned stride = frame_stride(seq, level);
+    if (stride > 1u && (seq % stride) != 0u) {
         return original(display, surface);
     }
 
