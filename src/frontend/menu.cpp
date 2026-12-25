@@ -1391,11 +1391,11 @@ bool initialize(const char* ini_filename, const char* log_filename) {
         });
     g_console->System().Log(csys::INFO)
         << "UnixMod menu ready. Type 'help' for commands." << csys::endl;
-    // Start expanded so the floating eye's drag interaction is initialized
-    // before the user minimizes the menu.
+    // Start directly in the lightweight quick menu (MM Set / Flip).
+    // The full main menu remains available through the "main" console command.
     g_collapsed = false;
-    g_quick_menu_open = false;
     switch_to_main_menu();
+    g_quick_menu_open = true;
 
     g_initialized.store(true, std::memory_order_release);
     return true;
