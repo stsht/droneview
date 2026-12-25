@@ -83,7 +83,12 @@ std::unique_ptr<ImGuiConsole> g_console;
 std::string g_ini_filename = "droneview.ini";
 std::string g_log_filename = "droneview_.txt";
 ImGuiStyle g_base_style;
+// Pre-scaled style, rebuilt only when the display size changes. Avoids a full
+// ScaleAllSizes() pass on every rendered frame.
+ImGuiStyle g_scaled_style;
 bool g_display_configured = false;
+// Set by the worker when a match ends; consumed at the top of frame().
+std::atomic<bool> g_force_off{false};
 
 std::mutex g_touch_mutex;
 std::deque<TouchEvent> g_touch_events;
@@ -154,6 +159,12 @@ float g_console_input_h = 0.0f;
 bool g_console_input_valid = false;
 std::atomic<bool> g_console_focus_request{false};
 std::atomic<bool> g_console_blur_request{false};
+
+void rebuild_scaled_style() {
+    g_scaled_style = g_base_style;
+    g_scaled_style.ScaleAllSizes(g_ui_scale);
+    ImGui::GetStyle() = g_scaled_style;
+}
 
 void record_menu_rect() {
     const ImVec2 pos = ImGui::GetWindowPos();
@@ -1222,6 +1233,7 @@ void configure_ui_for_display(int width, int height) {
     g_ui_scale = pixel_size / kUiScaleBase;
     g_font_scale = g_ui_scale;
     g_display_configured = true;
+    rebuild_scaled_style();
     app::platform::log_info(
         "droneview",
         "UI scale: %.2f (display %dx%d)",
@@ -1333,7 +1345,7 @@ bool initialize(const char* ini_filename, const char* log_filename) {
     g_base_style.FramePadding = ImVec2(10.0f, 7.0f);
     g_base_style.ItemSpacing = ImVec2(8.0f, 10.0f);
     g_base_style.ItemInnerSpacing = ImVec2(8.0f, 6.0f);
-    ImGui::GetStyle().ScaleAllSizes(g_ui_scale);
+    rebuild_scaled_style();
 
     ImFontConfig font_config;
     font_config.FontDataOwnedByAtlas = false;
@@ -1430,14 +1442,28 @@ void frame() {
     if (!g_initialized.load(std::memory_order_acquire)) {
         return;
     }
+
+    // A match just ended: drop every overlay before the scoreboard scene is
+    // torn down. dv::backend::apply() at the end of this frame then reports
+    // the disabled state, so the worker restores the original FOV and stops
+    // touching the camera.
+    if (g_force_off.exchange(false, std::memory_order_acq_rel)) {
+        g_enabled = false;
+        g_esp_player_enabled[0] = false;
+        g_esp_player_enabled[1] = false;
+        g_minimap_enabled = false;
+        g_fov_index = kNoFovPreset;
+        g_quick_menu_open = false;
+        g_minimap_settings_open = false;
+        g_collapsed = true;
+        reset_menu_events();
+    }
+
     ImGuiIO& io = ImGui::GetIO();
     ImGui_ImplOpenGL3_NewFrame();
     io.FontGlobalScale = g_font_scale;
-    {
-        ImGuiStyle scaled = g_base_style;
-        scaled.ScaleAllSizes(g_ui_scale);
-        ImGui::GetStyle() = scaled;
-    }
+    // Pre-scaled once per display change instead of per frame.
+    ImGui::GetStyle() = g_scaled_style;
     dv::soft_keyboard::poll();
     apply_touch_events();
     apply_key_events();
@@ -1478,6 +1504,7 @@ void shutdown() {
     ImGui::DestroyContext();
     g_console.reset();
     g_initialized.store(false, std::memory_order_release);
+    g_force_off.store(false, std::memory_order_relaxed);
     g_text_input_wanted.store(false, std::memory_order_relaxed);
     g_console_view_active.store(false, std::memory_order_relaxed);
     g_main_menu_active.store(false, std::memory_order_relaxed);
@@ -1540,6 +1567,7 @@ void reset_for_context_loss() {
     ImGui::DestroyContext();
     g_console.reset();
     g_touch_active = false;
+    g_force_off.store(false, std::memory_order_relaxed);
     g_text_input_wanted.store(false, std::memory_order_relaxed);
     g_console_view_active.store(false, std::memory_order_relaxed);
     g_main_menu_active.store(false, std::memory_order_relaxed);
@@ -1584,6 +1612,10 @@ void reset_for_context_loss() {
     g_console_focus_request.store(false, std::memory_order_relaxed);
     g_console_blur_request.store(false, std::memory_order_relaxed);
     g_display_configured = false;
+}
+
+void request_overlays_off() {
+    g_force_off.store(true, std::memory_order_release);
 }
 
 bool touch_captures(float x, float y) {
