@@ -1425,6 +1425,10 @@ bool initialized() {
     return g_initialized.load(std::memory_order_acquire);
 }
 
+bool menu_expanded() {
+    return g_initialized.load(std::memory_order_acquire) && !g_collapsed;
+}
+
 void set_display_size(int width, int height) {
     if (!g_initialized.load(std::memory_order_acquire)) {
         return;
