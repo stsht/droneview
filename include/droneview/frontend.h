@@ -7,6 +7,10 @@ namespace dv::frontend {
 bool initialize(const char* ini_filename, const char* log_filename);
 bool initialized();
 
+// True while the menu is expanded. False when only the floating icon shows.
+// Read by the render pacing on the swap thread.
+bool menu_expanded();
+
 // Updates the ImGui display size from the real EGL surface.
 void set_display_size(int width, int height);
 
