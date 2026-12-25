@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
+#include <cstddef>
+#include <cstring>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -20,26 +23,39 @@ namespace dv::backend {
 namespace {
 
 constexpr const char* kTag = "droneview";
-// MLBB exposes the IL2CPP runtime through libfirst.so, libcsharp.so and
-// liblogic.so. liblogic/libcsharp carry the symbol table used below.
 const char* const kCandidates[] = {"liblogic.so", "libcsharp.so", "libfirst.so"};
+
+// Worker cadence. State polling is cheap; the FOV write is only issued while
+// a match is live, so the scoreboard never sees a managed call.
+constexpr auto kStateInterval = std::chrono::milliseconds(250);
+constexpr auto kApplyInterval = std::chrono::milliseconds(100);
 
 std::mutex g_mutex;
 std::atomic<bool> g_ready{false};
 std::atomic<bool> g_initial_checks_passed{false};
 std::atomic<bool> g_stop{false};
+std::atomic<bool> g_in_battle{false};
+std::atomic<std::uint32_t> g_match_epoch{0};
 std::thread g_worker;
 std::once_flag g_start_once;
 
 std::string g_status = "Not Ready: checking MLBB version...";
 
 app::il2cpp::FieldInfo* g_camera_field = nullptr;
+app::il2cpp::FieldInfo* g_battle_instance_field = nullptr;
+std::size_t g_local_player_offset = 0;
 void* g_show_camera = nullptr;
 void* g_get_fov = nullptr;
 void* g_set_fov = nullptr;
 
-bool g_active = false;
+// Desired state, written by the render thread.
+std::atomic<bool> g_desired_enabled{false};
+std::atomic<float> g_desired_fov{-1.0f};
+
+// Worker-owned apply state.
 float g_original_fov = 60.0f;
+float g_last_applied = -1.0f;
+bool g_have_original = false;
 bool g_logged_enabled = false;
 
 void set_status(const std::string& text) {
@@ -51,9 +67,16 @@ void* method_pointer(const app::il2cpp::MethodInfo* method) {
     return method != nullptr ? *reinterpret_cast<void* const*>(method) : nullptr;
 }
 
-// IL2CPP expects calls from a registered thread. The resolution worker and the
-// render thread are not attached by Unity, so attach them before the first
-// metadata/managed call. Best effort: the runtime may not export the symbol.
+void* read_ptr(const void* base, std::size_t offset) {
+    if (base == nullptr || offset == 0) {
+        return nullptr;
+    }
+    void* out = nullptr;
+    std::memcpy(&out, static_cast<const std::uint8_t*>(base) + offset,
+                sizeof(out));
+    return out;
+}
+
 thread_local void* t_il2cpp_thread = nullptr;
 thread_local bool t_attach_warned = false;
 
@@ -78,12 +101,6 @@ bool attach_current_thread() {
     }
     void* thread = api.thread_attach(domain);
     if (thread == nullptr) {
-        if (!t_attach_warned) {
-            app::platform::log_error(
-                kTag, "il2cpp_thread_attach returned null (tid=%llu)",
-                static_cast<unsigned long long>(app::platform::thread_id()));
-            t_attach_warned = true;
-        }
         return false;
     }
     t_il2cpp_thread = thread;
@@ -124,6 +141,16 @@ int expected_optional_symbols() {
     return value;
 }
 
+app::il2cpp::Class* find_class_compat(app::il2cpp::Helpers& helpers,
+                                      const char* image,
+                                      const char* name_space,
+                                      const char* name) {
+    if (app::il2cpp::Class* klass = helpers.find_class(image, name_space, name)) {
+        return klass;
+    }
+    return helpers.find_class_any_image(name_space, name);
+}
+
 bool resolve_once(int attempt) {
     app::core::TargetSymbolTable merged;
     app::core::TargetSymbolTable optional;
@@ -134,8 +161,6 @@ bool resolve_once(int attempt) {
     const int optional_expected = expected_optional_symbols();
     bool saw_library = false;
 
-    // Never dlopen a runtime library early: only inspect libs the game already
-    // loaded.
     for (const char* candidate : kCandidates) {
         if (app::platform::module_base(candidate) == 0) {
             continue;
@@ -170,8 +195,7 @@ bool resolve_once(int attempt) {
         set_status("waiting for liblogic.so / libcsharp.so");
         return false;
     }
-    if (static_cast<int>(merged.size()) < expected ||
-        !app::il2cpp::api().bind(merged)) {
+    if (static_cast<int>(merged.size()) < expected || !app::il2cpp::api().bind(merged)) {
         app::il2cpp::api().reset();
         set_status("IL2CPP incomplete (" + std::to_string(merged.size()) + "/" +
                    std::to_string(expected) + ")");
@@ -188,9 +212,6 @@ bool resolve_once(int attempt) {
 
     app::il2cpp::Helpers helpers(app::il2cpp::api());
 
-    // Wait for the game assembly to be present before touching class metadata.
-    // Do not fall back to scanning every image here: that enumeration is the
-    // dangerous path during Unity startup.
     const app::il2cpp::Image* assembly_image =
         helpers.find_image("Assembly-CSharp.dll");
     if (assembly_image == nullptr) {
@@ -204,15 +225,11 @@ bool resolve_once(int attempt) {
         app::il2cpp::api().class_from_name(assembly_image, "", "GameMethod");
     if (game_method == nullptr) {
         set_status("GameMethod not found");
-        app::platform::log_info(
-            kTag, "attempt %d: GameMethod not found (tid=%llu)", attempt,
-            static_cast<unsigned long long>(app::platform::thread_id()));
         return false;
     }
 
     app::il2cpp::FieldInfo* camera_field = helpers.find_field(game_method, "m_Camra");
-    void* show_camera =
-        method_pointer(helpers.find_method(game_method, "ShowCamera", 0));
+    void* show_camera = method_pointer(helpers.find_method(game_method, "ShowCamera", 0));
 
     app::il2cpp::Class* camera_class =
         helpers.find_class("UnityEngine.CoreModule.dll", "UnityEngine", "Camera");
@@ -223,34 +240,165 @@ bool resolve_once(int attempt) {
         set_status("UnityEngine.Camera not found");
         return false;
     }
-    void* set_fov =
-        method_pointer(helpers.find_method(camera_class, "set_fieldOfView", 1));
-    void* get_fov =
-        method_pointer(helpers.find_method(camera_class, "get_fieldOfView", 0));
+    void* set_fov = method_pointer(helpers.find_method(camera_class, "set_fieldOfView", 1));
+    void* get_fov = method_pointer(helpers.find_method(camera_class, "get_fieldOfView", 0));
 
     if (camera_field == nullptr || set_fov == nullptr) {
         set_status("camera bindings missing (m_Camra / set_fieldOfView)");
         return false;
     }
 
+    // Battle state source. Used to keep the render thread out of IL2CPP once
+    // the match is over.
+    app::il2cpp::Class* battle_manager =
+        find_class_compat(helpers, "Assembly-CSharp.dll", "", "BattleManager");
+    app::il2cpp::FieldInfo* instance_field =
+        battle_manager != nullptr ? helpers.find_field(battle_manager, "Instance") : nullptr;
+    std::size_t local_offset = 0;
+    if (battle_manager != nullptr) {
+        if (app::il2cpp::FieldInfo* local =
+                helpers.find_field(battle_manager, "m_LocalPlayerShow")) {
+            local_offset = helpers.field_offset(local);
+        }
+    }
+    if (local_offset == 0) {
+        local_offset = 0x48;
+    }
+    if (instance_field == nullptr) {
+        app::platform::log_error(kTag, "BattleManager.Instance missing; battle gate disabled");
+    }
+
     {
         std::lock_guard<std::mutex> lock(g_mutex);
         g_camera_field = camera_field;
+        g_battle_instance_field = instance_field;
+        g_local_player_offset = local_offset;
         g_show_camera = show_camera;
         g_get_fov = get_fov;
         g_set_fov = set_fov;
         g_status = "Ready!";
         g_ready.store(true, std::memory_order_release);
     }
-    app::platform::log_info(
-        kTag, "ready: m_Camra=%p show=%p getFov=%p setFov=%p tid=%llu",
-        static_cast<void*>(camera_field), show_camera, get_fov, set_fov,
-        static_cast<unsigned long long>(app::platform::thread_id()));
+    app::platform::log_info(kTag, "ready: m_Camra=%p setFov=%p tid=%llu",
+                            static_cast<void*>(camera_field), set_fov,
+                            static_cast<unsigned long long>(app::platform::thread_id()));
     return true;
 }
 
-// Initial check phase: no game hooking or IL2CPP access happens until the
-// installed build is v2.2.23 or v2.2.16 and one of the native game libraries is loaded.
+// True only when a match is genuinely live. Both checks are plain pointer
+// reads, so this is safe to poll while the scene is being torn down.
+bool poll_battle_locked() {
+    if (g_battle_instance_field == nullptr) {
+        return true;
+    }
+    app::il2cpp::Helpers helpers(app::il2cpp::api());
+    void* manager = nullptr;
+    if (!helpers.get_static_field(g_battle_instance_field, &manager,
+                                  sizeof(manager)) ||
+        manager == nullptr) {
+        return false;
+    }
+    return read_ptr(manager, g_local_player_offset) != nullptr;
+}
+
+void restore_fov_locked(void* camera) {
+    if (!g_have_original || g_set_fov == nullptr || camera == nullptr) {
+        g_have_original = false;
+        g_last_applied = -1.0f;
+        return;
+    }
+    reinterpret_cast<void (*)(void*, float)>(g_set_fov)(camera, g_original_fov);
+    app::platform::log_info(kTag, "drone disabled, FOV restored to %.2f", g_original_fov);
+    g_have_original = false;
+    g_last_applied = -1.0f;
+    g_logged_enabled = false;
+}
+
+void apply_pending() {
+    const bool enabled = g_desired_enabled.load(std::memory_order_acquire);
+    const float want = g_desired_fov.load(std::memory_order_acquire);
+
+    app::il2cpp::Helpers helpers(app::il2cpp::api());
+    void* camera = nullptr;
+    if (g_camera_field != nullptr) {
+        (void)helpers.get_static_field(g_camera_field, &camera, sizeof(camera));
+    }
+    if (camera == nullptr) {
+        return;
+    }
+
+    if (!enabled) {
+        restore_fov_locked(camera);
+        return;
+    }
+
+    if (!g_have_original && g_get_fov != nullptr) {
+        g_original_fov =
+            reinterpret_cast<float (*)(void*)>(g_get_fov)(camera);
+        g_have_original = true;
+        if (g_show_camera != nullptr) {
+            reinterpret_cast<void (*)()>(g_show_camera)();
+        }
+        app::platform::log_info(kTag, "drone enabled, original FOV %.2f", g_original_fov);
+    }
+    if (want <= 0.0f) {
+        return;
+    }
+    const float target = std::max(20.0f, std::min(120.0f, want));
+    if (g_last_applied > 0.0f && std::fabs(target - g_last_applied) < 0.01f) {
+        return;
+    }
+    reinterpret_cast<void (*)(void*, float)>(g_set_fov)(camera, target);
+    g_last_applied = target;
+    if (!g_logged_enabled) {
+        app::platform::log_info(kTag, "applying FOV %.2f", target);
+        g_logged_enabled = true;
+    }
+}
+
+void monitor_loop() {
+    auto next_state = std::chrono::steady_clock::now();
+    auto next_apply = next_state;
+    bool was_battle = false;
+    while (!g_stop.load(std::memory_order_acquire)) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        const auto now = std::chrono::steady_clock::now();
+        if (now < next_state) {
+            continue;
+        }
+        next_state = now + kStateInterval;
+
+        attach_current_thread();
+
+        bool battle = false;
+        {
+            std::lock_guard<std::mutex> lock(g_mutex);
+            battle = poll_battle_locked();
+        }
+        if (was_battle && !battle) {
+            g_match_epoch.fetch_add(1, std::memory_order_release);
+            app::platform::log_info(kTag, "match ended; FOV work suspended");
+        }
+        was_battle = battle;
+        g_in_battle.store(battle, std::memory_order_release);
+
+        // The scoreboard destroys the battle scene: touching the camera there
+        // is what froze the app. Stay out until a new match is live.
+        if (!battle) {
+            continue;
+        }
+        if (now < next_apply) {
+            continue;
+        }
+        next_apply = now + kApplyInterval;
+        {
+            std::lock_guard<std::mutex> lock(g_mutex);
+            apply_pending();
+        }
+    }
+    detach_current_thread();
+}
+
 void worker_main() {
     bool checks_passed = false;
     while (!g_stop.load(std::memory_order_acquire)) {
@@ -258,69 +406,49 @@ void worker_main() {
         switch (check.status) {
             case dv::initial_check::Status::VersionPending:
                 set_status("Not Ready: checking MLBB version...");
-                app::platform::log_info(kTag, "waiting for app version");
                 break;
             case dv::initial_check::Status::VersionUnsupported:
                 g_initial_checks_passed.store(false, std::memory_order_release);
-                set_status(dv::initial_check::unsupported_version_status(
-                    check.version));
+                set_status(dv::initial_check::unsupported_version_status(check.version));
                 app::platform::log_error(
-                    kTag,
-                    "unsupported MLBB version '%s' (expected 2.2.23 or 2.2.16); "
-                    "disabling menu",
+                    kTag, "unsupported MLBB version '%s' (expected 2.2.23 or 2.2.16)",
                     check.version.c_str());
                 return;
             case dv::initial_check::Status::GameLibraryMissing:
                 g_initial_checks_passed.store(false, std::memory_order_release);
                 set_status("Not Ready! game lib is not loaded");
-                app::platform::log_info(
-                    kTag,
-                    "MLBB version '%s' supported, waiting for libfirst.so / "
-                    "libcsharp.so / liblogic.so",
-                    check.version.c_str());
                 break;
             case dv::initial_check::Status::Passed:
                 g_initial_checks_passed.store(true, std::memory_order_release);
                 set_status("waiting for IL2CPP bindings");
-                app::platform::log_info(
-                    kTag, "initial checks passed: MLBB '%s', game lib loaded",
-                    check.version.c_str());
+                app::platform::log_info(kTag, "initial checks passed: MLBB '%s'",
+                                        check.version.c_str());
                 checks_passed = true;
                 break;
         }
         if (checks_passed) {
             break;
         }
-        for (int i = 0; i < 5 && !g_stop.load(std::memory_order_acquire); ++i) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(200));
-        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(400));
     }
     if (g_stop.load(std::memory_order_acquire)) {
         return;
     }
 
-    // Give Unity time to finish loading the IL2CPP domain and assemblies before
-    // this foreign thread reads metadata for the first time.
-    for (int i = 0; i < 15 && !g_stop.load(std::memory_order_acquire); ++i) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(200));
-    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(3000));
 
     int attempt = 0;
     while (!g_stop.load(std::memory_order_acquire)) {
         ++attempt;
-        app::platform::log_info(
-            kTag, "resolve attempt %d (tid=%llu)", attempt,
-            static_cast<unsigned long long>(app::platform::thread_id()));
+        app::platform::log_info(kTag, "resolve attempt %d (tid=%llu)", attempt,
+                                static_cast<unsigned long long>(
+                                    app::platform::thread_id()));
         if (resolve_once(attempt)) {
-            detach_current_thread();
+            monitor_loop();
             return;
         }
-        // Do not keep this native thread attached to IL2CPP while it sleeps
-        // between retries.
         detach_current_thread();
-        for (int i = 0; i < 15 && !g_stop.load(std::memory_order_acquire); ++i) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(200));
-        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(3000));
     }
     detach_current_thread();
 }
@@ -346,12 +474,18 @@ void shutdown() {
     std::lock_guard<std::mutex> lock(g_mutex);
     g_ready.store(false, std::memory_order_release);
     g_initial_checks_passed.store(false, std::memory_order_release);
+    g_in_battle.store(false, std::memory_order_release);
     g_camera_field = nullptr;
+    g_battle_instance_field = nullptr;
+    g_local_player_offset = 0;
     g_show_camera = nullptr;
     g_get_fov = nullptr;
     g_set_fov = nullptr;
-    g_active = false;
+    g_have_original = false;
+    g_last_applied = -1.0f;
     g_logged_enabled = false;
+    g_desired_enabled.store(false, std::memory_order_release);
+    g_desired_fov.store(-1.0f, std::memory_order_release);
     g_status = "shutdown";
 }
 
@@ -363,84 +497,22 @@ bool initial_checks_passed() {
     return g_initial_checks_passed.load(std::memory_order_acquire);
 }
 
+bool in_battle() {
+    return g_in_battle.load(std::memory_order_acquire);
+}
+
+std::uint32_t match_epoch() {
+    return g_match_epoch.load(std::memory_order_acquire);
+}
+
 std::string status() {
     std::lock_guard<std::mutex> lock(g_mutex);
     return g_status;
 }
 
 void apply(bool enabled, float fov) {
-    std::lock_guard<std::mutex> lock(g_mutex);
-    if (!g_initial_checks_passed.load(std::memory_order_acquire)) {
-        g_logged_enabled = false;
-        return;
-    }
-    if (!g_ready.load(std::memory_order_acquire) || g_camera_field == nullptr ||
-        g_set_fov == nullptr) {
-        g_logged_enabled = false;
-        return;
-    }
-
-    // Do not touch IL2CPP while the feature is off and nothing needs restoring.
-    if (!enabled && !g_active) {
-        g_logged_enabled = false;
-        return;
-    }
-
-    // Best effort; the required metadata calls stay valid even if the target
-    // does not export il2cpp_thread_attach.
-    attach_current_thread();
-
-    app::il2cpp::Helpers helpers(app::il2cpp::api());
-    void* camera = nullptr;
-    if (!helpers.get_static_field(g_camera_field, &camera, sizeof(camera)) ||
-        camera == nullptr) {
-        if (enabled && !g_logged_enabled) {
-            app::platform::log_error(kTag, "GameMethod.m_Camra is null");
-            g_logged_enabled = true;
-        }
-        return;
-    }
-
-    using GetFovFn = float (*)(void*);
-    using SetFovFn = void (*)(void*, float);
-    SetFovFn set_fov = reinterpret_cast<SetFovFn>(g_set_fov);
-
-    if (!enabled) {
-        if (g_get_fov != nullptr && g_original_fov > 0.0f) {
-            set_fov(camera, g_original_fov);
-        }
-        app::platform::log_info(kTag, "drone disabled, FOV restored to %.2f",
-                                g_original_fov);
-        g_active = false;
-        g_logged_enabled = false;
-        return;
-    }
-
-    if (!g_active) {
-        g_original_fov = g_get_fov != nullptr
-                             ? reinterpret_cast<GetFovFn>(g_get_fov)(camera)
-                             : 60.0f;
-        g_active = true;
-        if (g_show_camera != nullptr) {
-            reinterpret_cast<void (*)()>(g_show_camera)();
-        }
-        app::platform::log_info(
-            kTag, "drone enabled, original FOV %.2f (tid=%llu)", g_original_fov,
-            static_cast<unsigned long long>(app::platform::thread_id()));
-    }
-
-    // A non-positive FOV means the user has not picked a preset yet. Leave the
-    // game's own field of view untouched instead of forcing a default.
-    if (fov <= 0.0f) {
-        return;
-    }
-
-    const float applied_fov = std::max(20.0f, std::min(120.0f, fov));
-    set_fov(camera, applied_fov);
-    if (!g_logged_enabled) {
-        app::platform::log_info(kTag, "applying FOV %.2f", applied_fov);
-        g_logged_enabled = true;
-    }
+    g_desired_enabled.store(enabled, std::memory_order_release);
+    g_desired_fov.store(fov, std::memory_order_release);
 }
 
 }  // namespace dv::backend
