@@ -4,6 +4,7 @@
 #include <thread>
 
 #include "app/platform/platform.h"
+#include "droneview/backend.h"
 #include "overlay_hook.h"
 #include "runtime.h"
 
@@ -14,11 +15,15 @@ std::once_flag g_start_once;
 
 void background_main() {
     app::platform::log_info("droneview", "background thread started");
+    // The resolution worker owns version checks, IL2CPP binding and the FOV
+    // work, so none of it runs on the GL thread.
+    dv::backend::initialize();
     while (!g_stop.load()) {
         if (!dv::overlay::installed()) {
             dv::overlay::install();
         }
-        std::this_thread::sleep_for(std::chrono::seconds(1));
+        dv::runtime::tick();
+        std::this_thread::sleep_for(std::chrono::milliseconds(250));
     }
     app::platform::log_info("droneview", "background thread stopped");
 }
