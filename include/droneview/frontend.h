@@ -19,6 +19,11 @@ void shutdown();
 // GL calls; the next initialize() creates fresh objects in the new context.
 void reset_for_context_loss();
 
+// Asks every overlay toggle to turn itself off on the next rendered frame.
+// Used when a match ends, so the scoreboard scene is never touched by an
+// active overlay. Safe to call from the worker thread.
+void request_overlays_off();
+
 bool touch_captures(float x, float y);
 void queue_touch(float x, float y, int action);
 
